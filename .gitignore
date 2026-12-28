@@ -1,0 +1,7 @@
+.markdownlint-rules
+node_modules/
+tmp/
+.venv*/
+.markdownlint-repo/
+__pycache__/
+.coverage
