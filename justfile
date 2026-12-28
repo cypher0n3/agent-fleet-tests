@@ -12,7 +12,7 @@ test:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}/.."
-    [ -f agent-fleet-lib/SKILL.md ] || { echo "Error: run inside an agent-fleet checkout as its tests/ submodule." >&2; exit 1; }
+    [ -f docs/specs/agent-fleet-lib.md ] || { echo "Error: run inside an agent-fleet checkout as its tests/ submodule." >&2; exit 1; }
     python3 -m unittest discover -s tests -t . -p "test_*.py"
 
 # Fail when a committed file holds a home-folder path with a user name or a private name; prints file names only.
