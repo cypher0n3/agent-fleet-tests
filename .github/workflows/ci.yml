@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      # The tests run against agent-fleet's main branch, with this repository checked out as its tests/ folder.
+      - uses: actions/checkout@v7
+        with:
+          repository: cypher0n3/agent-fleet
+          path: agent-fleet
+      - uses: actions/checkout@v7
+        with:
+          path: agent-fleet/tests
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: extractions/setup-just@v4
+      - name: Write the private-name patterns
+        # The patterns live in an Actions secret and are never echoed; the scan prints file names only.
+        env:
+          PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
+        run: |
+          if [ -n "$PRIVATE_PATTERNS" ]; then
+            patterns="$(mktemp)"
+            printf '%s\n' "$PRIVATE_PATTERNS" > "$patterns"
+            echo "PRIVATE_PATTERNS_FILE=$patterns" >> "$GITHUB_ENV"
+          fi
+      - name: Run the gate
+        working-directory: agent-fleet/tests
+        run: just ci
