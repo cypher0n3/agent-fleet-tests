@@ -3,17 +3,31 @@ set positional-arguments
 
 root_dir := justfile_directory()
 
-# The one gate: scan this repository for private names, then run the tests against the agent-fleet checkout this folder sits in.
+# The one gate: scan this repository for private names, then run the tests with coverage against the agent-fleet checkout this folder sits in.
 ci: scan-private test
     @:
 
-# Run every test with the standard library runner, from the parent agent-fleet checkout.
+# Run pytest with the given arguments from the parent agent-fleet checkout, with the dev-time test tools from uv.
+run *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ root_dir }}/.."
+    [ -f docs/specs/agent-fleet-lib.md ] || { echo "Error: run inside an agent-fleet checkout as its tests/ submodule." >&2; exit 1; }
+    uv run --no-project --with pytest --with pytest-bdd --with coverage python3 -m pytest -c tests/pytest.ini "$@"
+
+# Run every test with line and branch coverage over the skill code; the bar is 100 percent (.coveragerc).
 test:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ root_dir }}/.."
     [ -f docs/specs/agent-fleet-lib.md ] || { echo "Error: run inside an agent-fleet checkout as its tests/ submodule." >&2; exit 1; }
-    python3 -m unittest discover -s tests -t . -p "test_*.py"
+    # Coverage has nothing to report until a skill holds Python code; from then on the report and its floor apply.
+    if [ -n "$(git ls-files -- 'agent-fleet/*.py' 'agent-fleet-lib/*.py' 'decision-log/*.py' 'herdr/*.py' 'task-management/*.py' 'work-log/*.py')" ]; then
+      report='coverage report --rcfile=tests/.coveragerc'
+    else
+      report='echo "test: no skill code to measure yet"'
+    fi
+    uv run --no-project --with pytest --with pytest-bdd --with coverage bash -c "coverage run --rcfile=tests/.coveragerc -m pytest -c tests/pytest.ini tests && $report"
 
 # Fail when a committed file holds a home-folder path with a user name or a private name; prints file names only.
 scan-private:

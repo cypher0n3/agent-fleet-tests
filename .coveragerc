@@ -1,0 +1,13 @@
+[run]
+branch = True
+source =
+    agent-fleet
+    agent-fleet-lib
+    decision-log
+    herdr
+    task-management
+    work-log
+
+[report]
+fail_under = 100
+show_missing = True
