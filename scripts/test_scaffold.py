@@ -42,7 +42,7 @@ def measured_python_files(root, rc_path):
         [sys.executable, "-m", "coverage", "json", f"--rcfile={rc_path}", "--fail-under=0", "-o", str(report)],
         cwd=root, capture_output=True, text=True, check=False,
     )
-    if result.returncode != 0:
+    if result.returncode:
         assert "No data to report" in result.stdout + result.stderr
         return set()
     return set(json.loads(report.read_text(encoding="utf-8"))["files"])

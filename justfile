@@ -13,7 +13,7 @@ run *ARGS:
     set -euo pipefail
     cd "{{ root_dir }}/.."
     [ -f docs/specs/agent-fleet-lib.md ] || { echo "Error: run inside an agent-fleet checkout as its tests/ submodule." >&2; exit 1; }
-    uv run --no-project --with pytest --with pytest-bdd --with coverage python3 -m pytest -c tests/pytest.ini "$@"
+    uv run --no-project --with pytest --with pytest-bdd --with coverage --with pylint python3 -m pytest -c tests/pytest.ini "$@"
 
 # Run every test with line and branch coverage over the skill code; the bar is 100 percent (.coveragerc).
 test:
@@ -27,7 +27,7 @@ test:
     else
       report='echo "test: no skill code to measure yet"'
     fi
-    uv run --no-project --with pytest --with pytest-bdd --with coverage bash -c "coverage run --rcfile=tests/.coveragerc -m pytest -c tests/pytest.ini tests && $report"
+    uv run --no-project --with pytest --with pytest-bdd --with coverage --with pylint bash -c "coverage run --rcfile=tests/.coveragerc -m pytest -c tests/pytest.ini tests && $report"
 
 # Fail when a committed file holds a home-folder path with a user name or a private name; prints file names only.
 scan-private:
