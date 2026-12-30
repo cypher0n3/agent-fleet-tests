@@ -7,21 +7,19 @@ run through the steps of steps/l01.py.
 
 import importlib
 import re
-import sys
 from pathlib import Path
 
 import pytest
 from pytest_bdd import scenario
 
-from .steps import l01
+from .steps.numbers import expand
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "agent-fleet-lib" / "scripts"))
 closed_lists = importlib.import_module("agent_fleet_lib.closed_lists")
 exit_codes = importlib.import_module("agent_fleet_lib.exit_codes")
 SPEC = (ROOT / "docs" / "specs" / "agent-fleet-lib.md").read_text(encoding="utf-8")
 FEATURE = "lib/output_and_exit_codes.feature"
-l01.register(globals())
+pytest_plugins = ["tests.lib.steps.l01"]
 ROW = re.compile(r"^- (\d+) `(\w+)`(?: or `(\w+)`)?", re.MULTILINE)
 
 
@@ -69,7 +67,8 @@ def test_retired_numbers_are_the_published_ones_and_unused():
     retired = re.search(r"No other number is used: (.*?) are retired", text).group(1)
     feature = (ROOT / "tests" / "features" / FEATURE).read_text(encoding="utf-8")
     assert retired in feature.replace("or ", "and ")
-    assert not {3, 4, *range(30, 36), *range(50, 53), 78, 80, 81, 124} & set(exit_codes.CODES.values())
+    assert expand(retired) >= {20, 21}
+    assert not expand(retired) & set(exit_codes.CODES.values())
 
 
 @pytest.mark.parametrize("name, words", [

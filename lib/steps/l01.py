@@ -5,14 +5,12 @@ published one.
 """
 
 import importlib
-import re
-import sys
-from pathlib import Path
 
 import pytest
 from pytest_bdd import given, parsers, then, when
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "agent-fleet-lib" / "scripts"))
+from .numbers import expand
+
 exit_codes = importlib.import_module("agent_fleet_lib.exit_codes")
 exit_help = importlib.import_module("agent_fleet_lib.exit_help")
 
@@ -119,16 +117,6 @@ def when_collect(context):
 @then(parsers.parse("none is {retired}"))
 def then_none_retired(context, retired):
     """No collected code is in the retired list the scenario names, read with `N to M` ranges expanded."""
-    numbers = set()
-    for part in re.split(r",\s*(?:or\s+)?|\s+or\s+", retired):
-        low, _, high = part.partition(" to ")
-        numbers.update(range(int(low), int(high or low) + 1))
+    numbers = expand(retired)
     assert numbers
     assert not numbers & context["codes"]
-
-
-def register(namespace):
-    """Add this module's steps and fixture to a test module's namespace, where pytest-bdd looks for them."""
-    for name, value in globals().items():
-        if name.startswith("pytestbdd_") or name == "fixture_context":
-            namespace[name] = value
