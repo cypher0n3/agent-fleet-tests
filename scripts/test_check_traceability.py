@@ -70,7 +70,7 @@ def test_requirement_without_scenario_is_reported(tmp_path):
 def test_fully_traced_ids_pass(tmp_path, capsys):
     """Selecting only the traced ids passes and prints one YAML document."""
     root = make_repo(tmp_path)
-    assert check.main(["--root", str(root), "--ids", "R-AAA-001,R-AAA-002"]) == 0
+    assert not check.main(["--root", str(root), "--ids", "R-AAA-001,R-AAA-002"])
     out = capsys.readouterr().out
     assert "ok: true" in out
     assert "id: R-AAA-001" in out
@@ -114,7 +114,7 @@ def test_strict_flags_unknown_ids_in_traces_and_tags(tmp_path):
 def test_features_mode_checks_feature_files_only(tmp_path):
     """--features checks syntax and that every scenario carries a requirement tag."""
     root = make_repo(tmp_path)
-    assert check.main(["--root", str(root), "--features"]) == 0
+    assert not check.main(["--root", str(root), "--features"])
     (root / "tests/features/area/b.feature").write_text("Feature: B\n  Scenario: bare\n    Given x\n", encoding="utf-8")
     report = check.check(root, features=True)
     assert report["ok"] is False
@@ -148,7 +148,7 @@ def test_missing_requirements_file_is_a_problem(tmp_path):
 def test_main_defaults_root_to_the_checkout(capsys):
     """Without --root the checker reads the checkout it sits in and prints a report."""
     status = check.main(["--prefix", "R-NO-SUCH"])
-    assert status == 0
+    assert not status
     assert "requirements: []" in capsys.readouterr().out
 
 
@@ -167,7 +167,8 @@ def test_render_quotes_and_nests():
 def test_script_runs_as_a_program(tmp_path):
     """Run as a program, the checker exits 1 on a repository with an untraced requirement."""
     root = make_repo(tmp_path)
-    done = subprocess.run([sys.executable, str(SCRIPTS / "check_traceability.py"), "--root", str(root)], check=False, capture_output=True)
+    command = [sys.executable, str(SCRIPTS / "check_traceability.py"), "--root", str(root)]
+    done = subprocess.run(command, check=False, capture_output=True)
     assert done.returncode == 1
     assert b"ok: false" in done.stdout
 
@@ -234,3 +235,71 @@ def test_gherkin_outline_examples_are_allowed():
     """Examples may follow a Scenario Outline and its steps."""
     text = "Feature: A\n  Scenario Outline: s\n    Given <x>\n    Examples:\n      | x |\n      | 1 |\n"
     assert gherkin.parse(text)["scenarios"][0]["kind"] == "Scenario Outline"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("R-AAA-001..003", ["R-AAA-001", "R-AAA-002", "R-AAA-003"]),
+        ("R-AAA-001..R-AAA-002", ["R-AAA-001", "R-AAA-002"]),
+        ("R-AAA-009..R-AAA-011", ["R-AAA-009", "R-AAA-010", "R-AAA-011"]),
+        ("R-AAA-002..2, R-BBB-001 R-AAA-002", ["R-AAA-002", "R-BBB-001"]),
+        ("R-AAA-005..005", ["R-AAA-005"]),
+    ],
+)
+def test_ids_expand_ranges_with_zero_padding(value, expected):
+    """A range names every id from start to end inclusive, keeping three-digit padding; duplicates collapse."""
+    assert check.split_ids(value) == expected
+
+
+@pytest.mark.parametrize("value", ["R-AAA-001..R-BBB-003", "R-AAA-003..001", "R-AAA-003..R-AAA-001", "R-AAA-001..x"])
+def test_bad_ranges_are_rejected(value):
+    """A range across prefixes, backwards, or malformed is a usage error."""
+    with pytest.raises(ValueError, match="range"):
+        check.split_ids(value)
+
+
+def test_bad_range_on_the_command_line_is_a_usage_error(tmp_path, capsys):
+    """A bad --ids range exits 2 with a message on standard error and no report."""
+    with pytest.raises(SystemExit) as caught:
+        check.main(["--root", str(make_repo(tmp_path)), "--ids", "R-AAA-003..001"])
+    assert caught.value.code == 2
+    assert "range" in capsys.readouterr().err
+
+
+def test_range_selects_the_listed_requirements(tmp_path):
+    """--ids with a range checks each id in it."""
+    report = check.check(make_repo(tmp_path), ids="R-AAA-001..002")
+    assert [r["id"] for r in report["requirements"]] == ["R-AAA-001", "R-AAA-002"]
+
+
+def test_features_mode_lists_selected_ids_without_a_scenario(tmp_path):
+    """--features with --ids or --prefix reports each selected id that no scenario tags."""
+    root = make_repo(tmp_path)
+    report = check.check(root, features=True, ids="R-AAA-001, R-BBB-001")
+    assert report["ok"] is False
+    assert report["requirements"] == [
+        {"id": "R-AAA-001", "missing": []},
+        {"id": "R-BBB-001", "missing": ["scenario"]},
+    ]
+    report = check.check(root, features=True, prefix="R-BBB")
+    assert report["requirements"] == [{"id": "R-BBB-001", "missing": ["scenario"]}]
+    assert check.main(["--root", str(root), "--features", "--ids", "R-BBB-001"]) == 1
+    assert check.check(root, features=True, ids="R-AAA-001..002")["ok"] is True
+
+
+def test_features_mode_reports_unknown_selected_id(tmp_path):
+    """--features with an id no requirement defines reports it."""
+    report = check.check(make_repo(tmp_path), features=True, ids="R-ZZZ-009")
+    assert report["problems"] == [{"code": "unknown_id", "id": "R-ZZZ-009", "where": "--ids"}]
+
+
+def test_features_mode_without_a_features_folder_is_a_problem(tmp_path):
+    """A repository with no tests/features folder is not ok in --features mode."""
+    root = make_repo(tmp_path)
+    (root / "tests/features/area/a.feature").unlink()
+    (root / "tests/features/area").rmdir()
+    (root / "tests/features").rmdir()
+    report = check.check(root, features=True)
+    assert report["ok"] is False
+    assert report["problems"] == [{"code": "features_missing", "where": "tests/features"}]
