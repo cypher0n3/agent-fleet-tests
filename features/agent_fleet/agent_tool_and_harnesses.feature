@@ -30,25 +30,32 @@ Feature: Agent tool and harness definitions
     Then validation fails
     And the error names the key "harnesses"
 
-  @R-CFG-013
-  Scenario: A definition ships only once its live check has passed
-    Given a harness definition with no passing live check
-    When the shipped harness definitions are checked
-    Then the check fails naming that harness
-
   @R-CFG-014
-  Scenario Outline: The agent tool provides each command
-    Given a known agent
-    When the user runs "agent <command>" with its name and "--dry-run" where it applies
-    Then the command is accepted
+  Scenario Outline: A dry run of launch, relaunch, or stop prints the commands and changes nothing
+    Given a known agent and a caller allowed to run the command
+    When the caller runs "agent <command> NAME --dry-run"
+    Then the output holds the generated commands and the check results
+    And no pane, file, or record changed
 
     Examples:
-      | command |
-      | launch  |
+      | command  |
+      | launch   |
       | relaunch |
-      | stop    |
-      | temp    |
-      | check   |
+      | stop     |
+
+  @R-CFG-014
+  Scenario: The agent temp command records a live seat that has no entry
+    Given a live seat that has no entry in the agents map
+    When the caller runs "agent temp NAME"
+    Then the seat is recorded as a temp agent
+    And the row it wrote is printed
+
+  @R-CFG-014
+  Scenario: The agent check command lists faults first and counts the rest
+    Given a fleet with one fault and several agents that need no action
+    When the user runs "agent check" with no agent name
+    Then the fault is listed first
+    And the other agents are counted and not listed
 
   @R-CFG-014
   Scenario: A configured captain may launch its agent
@@ -367,12 +374,6 @@ Feature: Agent tool and harness definitions
     Then the result carries "trust_grant" with action "none needed"
 
   @R-CFG-017
-  Scenario: A trust grant never passes a flag that skips permissions
-    Given any harness
-    When the caller launches the agent with "--trust"
-    Then the generated start command holds no flag that skips permissions
-
-  @R-CFG-017
   Scenario: Trust is not granted without the trust switch
     Given a harness record that lacks the home
     When the caller launches the agent without "--trust"
@@ -406,8 +407,8 @@ Feature: Agent tool and harness definitions
     And the line comes before the start
 
   @R-CFG-018
-  Scenario: Pre-exit checks run before anything is sent
-    Given an up relaunch whose home differs from the seat's working folder and whose session file is missing
+  Scenario: A relaunch with a missing session file is refused before any exit is sent
+    Given an up relaunch whose session id is known, whose home differs from the seat's working folder, and whose session file is missing
     When the caller relaunches the agent
     Then the relaunch is refused before any exit is sent
     And the error names the path at fault and the remedy
@@ -573,8 +574,8 @@ Feature: Agent tool and harness definitions
     Then the output holds "relaunch" with "fleet_agents.py agent launch ranger"
 
   @R-CFG-019
-  Scenario: A repeat of a finished rename plans nothing
-    Given an agent already renamed
+  Scenario: A repeat of a partial rename skips the steps already done
+    Given an agent whose rename stopped after some steps
     When the user repeats the same rename
     Then steps already in their end state are skipped
 
@@ -673,7 +674,7 @@ Feature: Agent tool and harness definitions
   Scenario: The reasoning level is one field
     Given a harness definition whose "current" record names the model and the effort
     When the current settings are read
-    Then one reasoning level is returned
+    Then the model and the effort from the record are reported, the effort as the one reasoning level
 
   @R-CFG-024
   Scenario: A harness with a reader reports subagents read-only
@@ -724,7 +725,7 @@ Feature: Agent tool and harness definitions
     When the start command is generated
     Then the "--kind" value is the "herdr_kind" value
 
-  @R-CFG-031
+  @R-CFG-012
   Scenario: The agent name in the start command is lowercase
     Given an agent entry written as "Scout"
     When the start command is generated

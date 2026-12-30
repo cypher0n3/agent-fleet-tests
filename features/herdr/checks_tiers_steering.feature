@@ -127,6 +127,8 @@ Feature: Safe send checks, tiers, post-send check, and steering
     Given an idle target addressed by its exact pane id whose profile is missing
     When I send "hello" to the target with the kind "claude" and no raw fallback
     Then nothing is typed into the pane without a proven empty box
+    And the report holds no "raw_fallback_reason"
+    And the report does not show the input as "unverified"
 
   @R-SEND-005
   Scenario: The third tier still refuses a target that is working

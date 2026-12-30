@@ -4,7 +4,7 @@ Feature: Library tolerant input
   So that one intended action is one call
 
   @R-LIB-030
-  Scenario: A switch given before its command is moved to the level that declares it
+  Scenario: A root switch given after its subcommand is moved to the level that declares it
     Given a tool with a root switch declared only at the root level and a subcommand
     When I run the subcommand first and the root switch after it
     Then the command runs as if the root switch came first
@@ -70,7 +70,7 @@ Feature: Library tolerant input
     Given a task file with no tasks
     When I add a task with a title and no status
     Then the stored task has the status pending
-    And a repaired note with step default is reported
+    And a note with the step "default" is reported
 
   @R-LIB-032
   Scenario: A derivable switch left out is filled and reported
@@ -124,7 +124,7 @@ Feature: Library tolerant input
     And the error is retryable and names both switches as candidates
     And nothing is changed
 
-  @R-LIB-034
+  @R-LIB-030
   Scenario: An unknown switch on a command that changes something is refused before anything else
     Given a tool with a command that changes a file
     When I run the command with an unknown switch one edit away from a real switch
@@ -132,7 +132,7 @@ Feature: Library tolerant input
     And the record has code unknown_switch and is retryable
     And the file is unchanged
 
-  @R-LIB-034
+  @R-LIB-030
   Scenario: An unknown switch on a read-only command is stripped with one note
     Given a tool with a command that changes nothing
     When I run the command with an unknown switch and a value
@@ -163,7 +163,7 @@ Feature: Library tolerant input
   Scenario: Event text left empty after folding is refused
     Given a tool that records an event with a detail text
     When I record an event whose detail holds only line breaks and spaces
-    Then the exit code is 2
+    Then the value is refused
     And nothing is recorded
 
   @R-LIB-035

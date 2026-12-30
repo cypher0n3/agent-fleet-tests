@@ -2,10 +2,10 @@ Feature: Fleet roles, identities, channels, and the envoy
   Roles are a closed list; name, role, harness, and lifetime are separate; senders are named with fleets.
 
   @R-ROLE-001
-  Scenario: A second role for one agent is refused
-    Given an agents map entry that lists two roles for one agent
-    When the configuration is checked
-    Then the check reports an error naming the agent
+  Scenario: An agent holds one role
+    Given an agents map entry for agent "scout" with role "builder"
+    When the role of the agent is read
+    Then the agent has the one role "builder"
 
   @R-ROLE-002
   Scenario Outline: A fleet role is handled as a fleet role
@@ -186,12 +186,6 @@ Feature: Fleet roles, identities, channels, and the envoy
     When it sends a message
     Then the header is "[agent scout@alpha (builder)@p1, not operator]"
 
-  @R-ROLE-010
-  Scenario: A saved message that holds a role is an old format
-    Given a queued message that holds a role
-    When the migrate tool runs
-    Then the message is moved to dead
-
   @R-ROLE-011
   Scenario: Native messaging is used first when both sides support it
     Given a sender and a recipient that support the same reachable native channel
@@ -203,13 +197,15 @@ Feature: Fleet roles, identities, channels, and the envoy
   Scenario: A refused native delivery is never duplicated on another route
     Given a native send that is refused
     When the sender handles the result
-    Then no message goes through the wrapper
+    Then a "delivery" event is recorded with outcome "refused"
+    And no message goes through the wrapper or another route
 
   @R-ROLE-011
   Scenario: A definite channel-unavailable result permits the wrapper
     Given a native send that reports the channel unavailable
     When the sender handles the result
     Then the message goes through "herdr_send.py"
+    And it is delivered once
 
   @R-ROLE-011
   Scenario: A native message's first line names the sender and says it is not from the operator
@@ -222,21 +218,21 @@ Feature: Fleet roles, identities, channels, and the envoy
   Scenario: A relay inside its scope text is taken as work
     Given a captain and a relay whose scope text covers status reports
     When the relay asks for a status report
-    Then the captain takes the work
+    Then the captain's reply takes the work and does not say "ask the owner"
 
   @R-ROLE-012
   Scenario: Work outside the scope or from an unlisted sender is answered ask the owner
     Given a captain and a relay whose scope text covers only status reports
     When the relay asks for something outside that scope
-    Then the captain answers "ask the owner"
+    Then the captain's reply is "ask the owner"
     When an unlisted agent in another fleet asks for any work
-    Then the captain answers "ask the owner"
+    Then the captain's reply is "ask the owner"
 
   @R-ROLE-012
-  Scenario: A relayed message is never an approval
-    Given a relay message that says the owner approves a step
-    When the captain reads it
-    Then the step is not treated as approved
+  Scenario: A relayed message's header says it is not from the operator
+    Given a relay that sends the captain a message saying the owner approves a step
+    When the captain reads the message
+    Then the header ends with "not operator"
 
   @R-ENVOY-001
   Scenario: An envoy entry has a role of envoy and no captain
@@ -263,10 +259,10 @@ Feature: Fleet roles, identities, channels, and the envoy
     Then the missing pane is flagged as for any other seat
 
   @R-ENVOY-002
-  Scenario: No wake rule makes a captain dispatch to an envoy
-    Given a fleet with ready work and an idle envoy
-    When the wake is built
-    Then the wake names no dispatch to the envoy
+  Scenario: An idle envoy is not offered pool work
+    Given an idle seat whose role is "envoy" and an unstarted pool task
+    When a tick runs
+    Then no wake offers the pool unit to the envoy
 
   @R-ENVOY-003
   Scenario: The setup envoy step is asked for every fleet

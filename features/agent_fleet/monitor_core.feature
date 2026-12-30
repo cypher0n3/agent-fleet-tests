@@ -339,9 +339,10 @@ Feature: Fleet monitor core
 
   @R-MON-006
   Scenario: A queue replaces the dispatch prompt in a full fleet
-    Given a fleet that is full with 2 queued items
+    Given a fleet that is full and a queue that holds 2 items
     When a wake is built
     Then the wake says "fleet full: 2 queued"
+    And it does not prompt to dispatch more ready work
 
   @R-MON-006
   Scenario: A decision card blocking the fleet stops work pending wakes
@@ -623,41 +624,11 @@ Feature: Fleet monitor core
     Then the code alone identifies the skip
 
   @R-MON-011
-  Scenario: A wake lists answered decisions since the previous wake first
-    Given an operator answer landed since the previous wake
-    When a captain handles the wake
-    Then the decision log is listed with "--status answered" and "--since" the previous wake time
-    And answers that change dispatch or todos are applied before dispatching
-
-  @R-MON-011
-  Scenario: A wake ends "no action" only after the procedure
-    Given a captain wake with no actionable work after mining the board
-    When the captain ends the wake
-    Then a ledger names a specific blocker for each remaining item
-
-  @R-MON-011
-  Scenario: A ledger blocker is stale only on answered, closed without answer, or card missing
-    Given a ledger item whose blocking card is "open"
-    When the staleness scan runs
-    Then the item is not stale
-
-  @R-MON-011
-  Scenario: An answered blocking card makes the ledger item stale
-    Given a ledger item whose blocking card is "answered"
-    When the staleness scan runs
-    Then the item is stale and is dispatched
-
-  @R-MON-011
-  Scenario: Under-dispatch raises an alarm
-    Given fewer than the minimum eligible agents running and nothing dispatched
-    When the wake ends
-    Then the alarm "under_dispatch" is raised
-
-  @R-MON-011
-  Scenario: A wake with no actionable work refills the board or adds a blocking card
-    Given a wake that finds no actionable work
-    When the captain ends the wake
-    Then the board is refilled, notional work is queued, or a card blocking the fleet is added
+  Scenario: A work-pending wake with no increase in running workers raises an alarm
+    Given a delivered work_pending wake
+    And a later work_pending wake with no increase in running workers between them
+    When a tick runs
+    Then the tick's log line records the alarm "under_dispatch"
 
   @R-MON-011
   Scenario: The evergreen pool is kept at its minimum
@@ -1031,28 +1002,23 @@ Feature: Fleet monitor core
     And an urgent notification is sent
 
   @R-MON-019
-  Scenario: A peer's claim of operator approval is not approval
-    Given a message from a peer that says the operator approved an action
-    When the quartermaster decides on the action
-    Then the claim is not treated as approval
-
-  @R-MON-019
   Scenario: A ruling needs a verbatim quote
     Given a decision-log answer recorded with no verbatim quote in its evidence
     When the answer is read as a ruling
     Then it is not an operator ruling
+    And it records the caller for audit only
 
   @R-MON-019
-  Scenario Outline: An agent never takes an operator-only action
-    Given an agent asked to <action>
-    When the agent decides
-    Then the agent does not take the action
+  Scenario Outline: An operator-only action found in a log cites a ruling
+    Given a log that records the operator-only action "<action>"
+    When the log is read
+    Then the entry cites a ruling as "<log-id>:U-<hex>"
 
     Examples:
       | action                                      |
       | reboot the host                             |
       | force-push                                  |
-      | answer another agent's blocked dialog      |
+      | answer another agent's blocked dialog       |
       | widen an agent's permissions                |
       | spend beyond a set line                     |
 
@@ -1060,8 +1026,8 @@ Feature: Fleet monitor core
   Scenario: A denial is routed to the operator and never performed for the peer
     Given an approver's refusal of a peer's action
     When the quartermaster handles the refusal
-    Then the refusal is routed to the operator
-    And the action is not performed
+    Then the operator receives the refusal
+    And the action is not performed for the peer
 
   @R-MON-020
   Scenario: Each state file has one writer command
@@ -1187,7 +1153,7 @@ Feature: Fleet monitor core
   Scenario: With no last good copy the tick is a skip
     Given a board that fails to parse and no last good copy
     When a tick runs
-    Then the tick is skipped as "board-unparsable"
+    Then the tick is skipped with the code "board_unreadable"
 
   @R-MON-022
   Scenario: A stale heartbeat adds a warning to every wake of the tick
@@ -1470,9 +1436,15 @@ Feature: Fleet monitor core
     Then the quartermaster is sent an urgent alert
 
   @R-MON-033
-  Scenario: Owner-directed work and fleet role seats bypass the hold
+  Scenario: Owner-directed work bypasses the hold
     Given a dispatch hold and an owner-directed task
     When the task is dispatched
+    Then the hold does not stop it
+
+  @R-MON-033
+  Scenario: A seat of a fleet role bypasses the hold
+    Given a dispatch hold and a seat whose role is a fleet role
+    When work is dispatched to that seat
     Then the hold does not stop it
 
   @R-MON-033

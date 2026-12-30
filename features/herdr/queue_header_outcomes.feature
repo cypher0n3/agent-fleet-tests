@@ -95,9 +95,9 @@ Feature: Safe send queue, header, saved messages, and outcomes
   Scenario: A caller pane with no name fails
     Given a caller pane that has no name from any source
     When I send "hello" to a valid target
-    Then the outcome is "usage_error" with the reason "caller_unnamed"
-    And the exit code is 2
+    Then the error is "caller_unnamed" with the exit code 2
     And the report names the variable "AGENT_FLEET_AGENT" to set
+    And the report gives the second remedy of renaming the pane with herdr
 
   @R-SEND-011
   Scenario: Every message carries the standard header
@@ -109,7 +109,7 @@ Feature: Safe send queue, header, saved messages, and outcomes
   Scenario: The reply switch adds reply wanted before the bracket
     Given a caller named "build-1" in the fleet "alpha" with the role "lead" in the pane "p1"
     When I send "hello" to an empty target with the reply switch
-    Then the text typed starts with "[agent build-1@alpha (lead)@p1, reply wanted, not operator]"
+    Then the text typed starts with "[agent build-1@alpha (lead)@p1, not operator, reply wanted]"
 
   @R-SEND-011
   Scenario: A caller outside any pane shows ext as its pane
@@ -257,6 +257,7 @@ Feature: Safe send queue, header, saved messages, and outcomes
     When I send a new prompt to the same target
     Then the outcome is not "target_error"
     And the report names the dead message once
+    And the report gives the dead reason "expired"
 
   @R-SEND-014
   Scenario: A dead message says whether delivery was attempted
@@ -429,7 +430,7 @@ Feature: Safe send queue, header, saved messages, and outcomes
   Scenario: A target in an unknown fleet is not resolved
     Given no herdr workspace labelled "nowhere"
     When I send "hello" to "build-1@nowhere"
-    Then the outcome is not "sent"
+    Then the outcome is "target_missing"
     And nothing is typed into any pane
 
   @R-SEND-020
@@ -463,9 +464,9 @@ Feature: Safe send queue, header, saved messages, and outcomes
 
   @R-SEND-020
   Scenario: The captain or operator is notified before the message expires
-    Given a recorded "profile_drift" condition for a pane
-    When the saved message for the pane has not yet expired
-    Then the captain or operator has been notified
+    Given a "profile_drift" condition recorded by the deliverer for a pane
+    When the monitor runs before the saved message for the pane expires
+    Then a notification for the captain or operator is recorded for the pane
 
   @R-SEND-020
   Scenario: A later successful send clears the warning

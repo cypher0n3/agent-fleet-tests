@@ -28,7 +28,7 @@ Feature: Meta repositories
   @R-META-002
   Scenario: Every subcommand takes the config option
     Given a meta fleet configuration
-    When each of inventory, hygiene, evidence, landing, pin, check, and commit is run with "--config"
+    When each of inventory, hygiene, wt-add, evidence, landing, pin, check, and commit is run with "--config"
     Then none of them fails with a usage error for that option
 
   @R-META-002
@@ -356,19 +356,16 @@ Feature: Meta repositories
     And the document has no "Summary" string
 
   @R-META-015
-  Scenario Outline: The check reports each missing need with a code
+  Scenario Outline: The check reports an unlistable child and an unusable inbox as wrong
     Given <state>
     When "check" is run
-    Then an item with code "<code>" and status "<status>" is reported
+    Then an item with code "<code>" and status "wrong" is reported
     And the exit status is 1
 
     Examples:
-      | state                                   | code                     | status  |
-      | no meta checkout                        | meta_missing             | missing |
-      | no root "meta.md"                       | instruction_file_missing | missing |
-      | an uninitialized child                  | child_uninitialized      | wrong   |
-      | a missing gitignore entry               | gitignore_entry          | missing |
-      | a missing justfile recipe               | recipe_missing           | missing |
+      | state                                                    | code             |
+      | a child whose worktrees git cannot list                  | child_unlistable |
+      | an agent whose inbox path is unusable or home is missing | inbox_unusable   |
 
   @R-META-015
   Scenario: A missing override file and a missing gates entry are warnings

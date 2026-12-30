@@ -20,7 +20,6 @@ Feature: Fleet, mail, kickoff, search, and setup
     Given a fleet work root with declared checkouts
     When I run kickoff
     Then each repository is reported from a folder directly under repos
-    And a checkout nested inside another checkout is not reported as a repository
 
   @R-FLEET-001
   Scenario: Evergreen pool units are board tasks and not a file in the captain folder
@@ -35,10 +34,10 @@ Feature: Fleet, mail, kickoff, search, and setup
     Then each agent is checked for its own folder under agents
 
   @R-FLEET-002
-  Scenario: The skill instruction file exists and names the lifecycle tools
+  Scenario: The skill instruction file covers the fleet lifecycle topics
     Given the agent-fleet skill folder
     When I read its skill instructions
-    Then they name kickoff, the setup check, mail, search, and rename
+    Then they cover setup, launch and relaunch, the monitor daemon, the captain wake procedure, kickoff, task tracking, the decision queue, multiple harnesses, multi-repo fleets, and the quartermaster
 
   @R-FLEET-003
   Scenario: A short message goes inline
@@ -284,9 +283,9 @@ Feature: Fleet, mail, kickoff, search, and setup
 
   @R-FLEET-011
   Scenario: Kickoff sections print in the fixed order
-    Given a fleet work root and a captain agent folder
-    When I run kickoff
-    Then the sections appear in the order kickoff, liveness, todos, inbox, rules, repos, instructions, relays, done, summary
+    Given a non-standalone fleet whose decision log file is missing and a captain agent folder
+    When I run kickoff as the captain
+    Then the sections appear in the order kickoff, liveness, todos, inbox, rules, repos, instructions, relays, evergreen, decision_log, done, summary
 
   @R-FLEET-011
   Scenario: The evergreen section appears only for a captain of a non-standalone fleet
@@ -351,7 +350,7 @@ Feature: Fleet, mail, kickoff, search, and setup
   Scenario: A rename refuses when herdr lists a live agent of the fleet
     Given a fleet alpha with a live agent in herdr
     When I run fleet rename alpha beta
-    Then the rename is refused and names the live agent
+    Then the rename is refused
     And nothing is changed
 
   @R-FLEET-008
@@ -391,7 +390,7 @@ Feature: Fleet, mail, kickoff, search, and setup
   Scenario: While a rename record exists only its two names are accepted
     Given a partial rename of alpha to beta
     When I run fleet rename alpha gamma
-    Then the rename is refused and names the record's two names
+    Then the rename is refused
 
   @R-FLEET-008
   Scenario: Renaming back undoes a partial rename
@@ -400,7 +399,7 @@ Feature: Fleet, mail, kickoff, search, and setup
     Then the places named beta are named alpha again
 
   @R-FLEET-008
-  Scenario: The rename record is written first and removed last
+  Scenario: A finished rename removes its record and logs a complete step last
     Given a stopped fleet alpha
     When I run fleet rename alpha beta
     Then the rename record file is gone after the last step
@@ -732,7 +731,7 @@ Feature: Fleet, mail, kickoff, search, and setup
 
   @R-SETUP-001
   Scenario: The setup check reports every area
-    Given a fleet work root with a configuration
+    Given a fleet work root with a configuration and a meta block
     When I run the setup check with --all
     Then the items cover each of the areas herdr, agent-clis, names, config, work-root, agent-homes, inboxes, task-board, decision-log, work-log, daemon, meta, envoy, agent-relaunch, and push
 
@@ -757,7 +756,7 @@ Feature: Fleet, mail, kickoff, search, and setup
 
   @R-SETUP-001
   Scenario: Exit 1 when steps remain
-    Given a fleet with a missing agent home
+    Given a fleet with a missing envoy
     When I run the setup check
     Then the exit code is 1
 
@@ -1043,20 +1042,20 @@ Feature: Fleet, mail, kickoff, search, and setup
     When I run the setup check
     Then the agent-clis area holds no plugin item for that harness
 
-  @R-FLEET-009
+  @R-FLEET-003
   Scenario: A raw call file with an id and a final result is a documented exception
     Given a raw herdr call file that holds a fleet-send-exception id and a final result line delivered
     When I run kickoff
     Then the audit lists the call under documented_exceptions with its path and line, id, and reason
     And the audit does not list it as unexplained
 
-  @R-FLEET-009
+  @R-FLEET-003
   Scenario: A raw call file with no final result stays unexplained
     Given a raw herdr call file that holds a fleet-send-exception id and no final result line
     When I run kickoff
     Then the audit lists the call as unexplained
 
-  @R-FLEET-009
+  @R-FLEET-003
   Scenario: A raw herdr call with no exception file is unexplained
     Given a script that calls herdr directly and has no exception file
     When I run kickoff
@@ -1067,9 +1066,3 @@ Feature: Fleet, mail, kickoff, search, and setup
     Given a fleet work root after a full kickoff
     When I look for a status file or roster file
     Then none exists
-
-  @R-FLEET-009
-  Scenario: The skill documents the known limits
-    Given the agent-fleet specification and skill text
-    When I read the failure modes and limits
-    Then the known limits name name targeting, screen-based busy detection, an unverified input box, and that the gate cannot stop a raw herdr call

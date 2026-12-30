@@ -9,7 +9,7 @@ Feature: Backend registry, allocation, status, and the registry tool
     Then the output lists both backends with their lanes and notes
 
   @R-BND-001
-  Scenario: A registry entry with credentials is not accepted as configuration
+  Scenario: A clean registry entry validates
     Given a registry whose cloud entry holds no key and no account identifier
     When the operator runs the registry tool "validate"
     Then the exit status is 0
@@ -203,7 +203,7 @@ Feature: Backend registry, allocation, status, and the registry tool
   @R-BND-011
   Scenario: A setter that is not allowed is refused
     Given a backend with status "available"
-    When an agent that is not the quartermaster sets it to "reserved"
+    When a quartermaster-holder caller that is neither the monitor nor a captain sets it to "suspect"
     Then the change is refused with "status_not_allowed"
 
   @R-BND-012
@@ -225,3 +225,15 @@ Feature: Backend registry, allocation, status, and the registry tool
     Given a backend with no backend_status entry
     When its status is read
     Then the status is "available"
+
+  @R-BND-010
+  Scenario: A captain that is not a quartermaster holder may flag a backend suspect
+    Given a fleet whose policy lists a quartermaster and a captain pane that is not a holder
+    When the captain sets a registry backend to "suspect"
+    Then the backend is suspect and its suspect_since is set
+
+  @R-BND-010
+  Scenario: A captain that is not a quartermaster holder may not set any other status
+    Given a fleet whose policy lists a quartermaster and a captain pane that is not a holder
+    When the captain sets a registry backend to "reserved"
+    Then the change is refused with "backend registry changes belong to the quartermaster"

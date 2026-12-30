@@ -47,7 +47,8 @@ Feature: Library file envelope
   Scenario: A tool reads only the schema versions it implements
     Given a file whose schema is a version the tool does not implement
     When a tool reads the file
-    Then the read is refused
+    Then the read is refused with the error "unsupported_file"
+    And the exit code is 1
 
   @R-LIB-011
   Scenario: A command that reads many files collects each refusal
@@ -185,7 +186,7 @@ Feature: Library file envelope
     When I read the switch that names the program
     Then the switch is --kind
 
-  @R-LIB-015
+  @R-LIB-013
   Scenario: A name or harness is never stored as an agent type
     Given a definition that gives a harness name as an agent type
     When a tool stores the type

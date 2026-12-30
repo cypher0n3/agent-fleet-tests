@@ -4,26 +4,27 @@ Feature: Task management
   So that work is tracked in one file and every change is checked
 
   @R-TASK-001
-  Scenario Outline: The tool provides each file, task, and subtask command
-    Given a board with one task
+  Scenario Outline: Each file, task, and subtask command does its work and exits 0
+    Given <setup>
     When I run the command <command> with its required arguments
-    Then the command is accepted
+    Then <effect>
     And the exit code is 0
 
     Examples:
-      | command |
-      | list    |
-      | show    |
-      | add     |
-      | update  |
-      | done    |
-      | start   |
-      | remove  |
-      | move    |
-      | clean   |
-      | meta    |
-      | refs    |
-      | config  |
+      | command | setup                                  | effect                                                   |
+      | init    | no board file                          | the board file exists with an empty todos list           |
+      | list    | a board with one task                  | the output lists the task                                |
+      | show    | a board with one task                  | the output holds the fields of the task                  |
+      | add     | a board with one task                  | the board holds a second task with a new id              |
+      | update  | a board with one task                  | the task holds the new value                             |
+      | done    | a board with one task                  | the task is done                                         |
+      | start   | a board with one pending task          | the task is in_progress                                  |
+      | remove  | a board with one task                  | the board holds no task                                  |
+      | move    | a board with a task and a second task  | the second task is a subtask of the first                |
+      | clean   | a board with one done task             | the done task is removed and the output reports it       |
+      | meta    | a board with one task                  | the output holds the meta record                         |
+      | refs    | a board with one task that holds a ref | the output lists the ref with its open and done counts   |
+      | config  | a board with one task                  | the output holds the effective settings                  |
 
   @R-TASK-001
   Scenario: A parser rejection is exit 2
@@ -82,10 +83,10 @@ Feature: Task management
     And the error names the file
 
   @R-TASK-002
-  Scenario: A writer that cannot take the lock in time fails with lock_held
+  Scenario: A writer that cannot take the lock in time fails with lock_timeout
     Given a board whose lock is held by another writer
-    When I run add with a short lock timeout
-    Then the error code is lock_held with exit 12
+    When I run add and the lock wait runs out
+    Then the error code is lock_timeout with exit 12
     And nothing is written
 
   @R-TASK-002
@@ -194,8 +195,8 @@ Feature: Task management
 
   @R-TASK-004
   Scenario: A write that fails validation says nothing was written
-    Given a board with one task
-    When I run update with a value that breaks the schema
+    Given a board file hand-edited so a task holds a priority of 12
+    When I run update with a new title for that task
     Then the error code is validation_failed
     And the error says nothing was written
     And the board file is unchanged
@@ -571,7 +572,7 @@ Feature: Task management
   @R-TASK-010
   Scenario: A blocked reason on a task that is not blocked is a validation error
     Given a board file where a pending task holds a blocked reason
-    When I run update on the task
+    When I run update on the task with --priority 3
     Then the error code is validation_failed
 
   @R-TASK-011
@@ -624,7 +625,8 @@ Feature: Task management
   Scenario: The claim ends when the task leaves in_progress
     Given a fleet board with a task claimed by an agent
     When the claimant updates the task to in_review
-    Then the task holds no claim
+    Then the task is in_review
+    And its last history entry is in_review
 
   @R-TASK-012
   Scenario: Another peer cannot start a task that a peer has claimed
@@ -690,14 +692,14 @@ Feature: Task management
   @R-TASK-013
   Scenario Outline: A ref is accepted in each input form
     Given a board with a task and a tracker named github
-    When I run add-ref with the input <input>
+    When I run update with --add-ref <input>
     Then the task holds a ref with the type, the id, and the tracker where given
 
     Examples:
       | input                                   |
       | issue:42                                |
       | issue@github:42                         |
-      | {type: issue, id: "42", url: "https://example.org/42"} |
+      | {"type": "issue", "id": "42", "url": "https://example.org/42"} |
 
   @R-TASK-013
   Scenario: A ref with a key other than type, tracker, id, and url is refused
@@ -995,17 +997,11 @@ Feature: Task management
     Then the move output holds parent
     And the remove output holds removed_subtasks
 
-  @R-TASK-016
+  @R-TASK-005 @R-TASK-006 @R-TASK-022
   Scenario: A write sets the updated time and creates meta when missing
     Given a board file with no meta section
     When I add a task
     Then the board holds a meta section with an updated time
-
-  @R-TASK-016
-  Scenario: A reason is accepted for the target status that needs it
-    Given a board with a pending task
-    When I update it to blocked with --reason "waiting"
-    Then the blocked reason is "waiting"
 
   @R-TASK-016
   Scenario: Output is one YAML document
@@ -1121,7 +1117,7 @@ Feature: Task management
     And nothing is written
 
   @R-TASK-021
-  Scenario: Every peer sees a lane task and one peer can claim it
+  Scenario: The first peer to start a lane task claims it and the second peer cannot
     Given a fleet board with a lane task and two peers
     When the first peer starts the task
     Then the task is claimed by the first peer

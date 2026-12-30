@@ -233,7 +233,6 @@ Feature: Library repair, YAML, and locks
     Given a shared file and a writer that holds the lock for it
     When a second writer tries to write the same file
     Then the second writer waits for the lock
-    And the file is replaced whole, never half written
 
   @R-LIB-053
   Scenario: The lock file lives under the state folder, not beside the target

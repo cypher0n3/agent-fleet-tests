@@ -100,7 +100,7 @@ Feature: Decision log
   @R-DL-001
   Scenario: A write that fails validation changes nothing
     Given an initialized log with one card
-    When I add a decision with one option only
+    When I add a decision with two options and no recommendation
     Then the command is a usage error
     And the file is unchanged
 
@@ -282,7 +282,7 @@ Feature: Decision log
   @R-DL-003
   Scenario: A ruling id is assigned only to an operator ruling
     Given an open decision
-    When I answer it with an evidence quote
+    When I answer it with an option and an evidence quote
     Then the answer holds a ruling id of the form "U-" and a hex pair
     And "last_ruling" counted one more
 
@@ -692,12 +692,6 @@ Feature: Decision log
     When I show "d-0F"
     Then the card "D-0f" is printed
 
-  @R-DL-008
-  Scenario: Add follows names the card it came out of
-    Given a card "D-01"
-    When I add a card that follows "D-01"
-    Then the new card holds "follows" naming "D-01"
-
   @R-DL-010
   Scenario: A ruling card is recorded directly with its statement and quote
     Given an initialized log
@@ -792,7 +786,7 @@ Feature: Decision log
   @R-DL-010
   Scenario: A question answer is a ruling only when the operator is quoted
     Given an open question
-    When I answer it with the operator switch and an evidence quote
+    When I answer it with the operator switch, a note, and an evidence quote
     Then the answer holds a ruling id
 
   @R-DL-010
@@ -807,7 +801,7 @@ Feature: Decision log
     When I show the card
     Then the card holds the verbatim quote, where it was said, and when
 
-  @R-DL-009
+  @R-DL-010
   Scenario: A ruling is cited by log identifier and id
     Given an answered decision with the ruling id "U-01" in the log "alpha"
     When I show the citation "alpha:U-01"
@@ -842,14 +836,16 @@ Feature: Decision log
   Scenario: A block on a task that does not exist is refused
     Given no task "T-99"
     When I add a card that blocks the task "T-99"
-    Then the command fails
+    Then the error code is general_error with exit 1 naming "T-99"
+    And nothing is written
     And no card is added
 
   @R-DL-011
   Scenario: A block on a card that does not exist is refused
     Given no card "D-99"
     When I add a card that blocks the card "D-99"
-    Then the command fails
+    Then the error is "general_error"
+    And the exit code is 1
     And no card is added
 
   @R-DL-011

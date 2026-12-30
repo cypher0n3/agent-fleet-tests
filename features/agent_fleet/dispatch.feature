@@ -111,6 +111,32 @@ Feature: Dispatch
     Then the history actor is alpha
     And the assignee is the lane
 
+  @R-DISP-003
+  Scenario: An uncertain send leaves the task in progress with a sending item
+    Given a pending task and an idle worker seat and no limit holding
+    And the send to the seat gives an uncertain result
+    When I run fleet-dispatch for it
+    Then the task stays in_progress
+    And a sending queue item is stored with the saved message id
+
+  @R-DISP-003
+  Scenario: An unconfirmed send is reported and never retried
+    Given a pending task and an idle worker seat and no limit holding
+    And a prompt opens in the pane after the send
+    When I run fleet-dispatch for it
+    Then the task stays in_progress
+    And a sending queue item is stored with unconfirmed set to true
+    And the unconfirmed send is reported to the captain and the owner
+    And the daemon does not retry that item
+
+  @R-DISP-003
+  Scenario: Any other send failure puts the task back to pending and queues it
+    Given a pending task and an idle worker seat and no limit holding
+    And the send to the seat fails with a result that is neither uncertain nor unconfirmed
+    When I run fleet-dispatch for it
+    Then the task is pending again and its claim has ended
+    And the task is queued
+
   @R-DISP-004
   Scenario: A limit that holds queues the task and does not refuse it
     Given a pending task and a fleet that is full
@@ -172,6 +198,32 @@ Feature: Dispatch
     And the seat is then removed from the agents map
     When the daemon drains the queue
     Then the item is removed and a queue_drop line with cause target_removed is logged
+
+  @R-DISP-005
+  Scenario: The drain starts the dispatch step for a queued item
+    Given a task queued for a seat that is now idle and no limit holds
+    When the daemon drains the queue at a tick
+    Then the item moves from queued to sending
+
+  @R-DISP-005
+  Scenario: A sending item whose saved message is still ambiguous is retried
+    Given a sending item that is not unconfirmed and whose saved message is still ambiguous
+    When the daemon drains the queue at a tick
+    Then the item stays sending
+    And the drain retries the saved message
+
+  @R-DISP-005
+  Scenario: A sending item whose message was delivered is removed
+    Given a sending item whose saved message was delivered
+    When the daemon drains the queue at a tick
+    Then the item is removed and a queue_sent line is logged
+
+  @R-DISP-005
+  Scenario: A sending item whose message was not delivered goes back to queued
+    Given a sending item whose saved message was not delivered
+    When the daemon drains the queue at a tick
+    Then the item is queued again
+    And the task is pending again
 
   @R-DISP-006
   Scenario: The daemon sends the queued item of an idle target when every limit allows

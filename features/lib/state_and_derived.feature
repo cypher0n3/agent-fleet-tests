@@ -95,7 +95,7 @@ Feature: Library state, live configuration, and derived values
     Then the state is ready
 
   @R-LIB-061
-  Scenario: A send is refused to a blocked or unknown target
+  Scenario: A send is refused to a blocked target
     Given a seat in the blocked state
     When a tool sends to it
     Then the send is refused

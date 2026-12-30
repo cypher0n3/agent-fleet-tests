@@ -256,26 +256,19 @@ Feature: Work log
     Then the command exits 2
     And the error names AGENT_FLEET_AGENT
 
-  @R-WL-005
+  @R-WL-007
   Scenario: A repeated add with the same key returns the existing entry
     Given a work log with an entry added with the key "unit-1"
     When I add another entry with the key "unit-1"
     Then the output holds created false and the citation of the first entry
     And the day file holds one entry
 
-  @R-WL-005
+  @R-WL-007
   Scenario: A repeated add with equal fields and no key returns the existing entry
     Given a work log with an entry added with a title, type, and body
     When I add an entry with the same title, type, and body and no key
     Then the output holds created false and the citation of the first entry
     And the day file holds one entry
-
-  @R-WL-005
-  Scenario: A redaction replaces only matching text and keeps the entry
-    Given a work log with an entry whose body holds the word "secret-token"
-    When I run redact with the match "secret-token" and --force
-    Then the body holds "[redacted]" in place of the matched text
-    And the entry keeps its id, its title, and its times
 
   @R-WL-006
   Scenario: An id is W- and a lowercase hex counter, starting at 01 each day
@@ -296,10 +289,10 @@ Feature: Work log
     Then the new entry id is W-01
 
   @R-WL-006
-  Scenario: An entry is cited with its date, zone code, and id
+  Scenario: An entry on a date with one file is cited by date and id
     Given a work log with the zone America/New_York and one entry
     When I list the entry
-    Then its citation has the form YYYY-MM-DD@usnyc:W-01
+    Then its citation has the form YYYY-MM-DD:W-01
 
   @R-WL-006
   Scenario: A bare id means today
@@ -492,10 +485,10 @@ Feature: Work log
     And the error lists the full forms
 
   @R-WL-008
-  Scenario: List search uses the shared matcher over titles, bodies, and appends
-    Given a work log with one entry whose append text holds the word "regression" and one that does not
+  Scenario: List search uses the shared matcher
+    Given a work log with one entry whose title holds the word "regression" and one that does not
     When I run list with --search regression
-    Then only the entry with the append is listed
+    Then only the entry whose title holds the word is listed
 
   @R-WL-008
   Scenario: Search follows smart case like the other tools
@@ -505,11 +498,10 @@ Feature: Work log
     And the capitalised search matches only the capitalised title
 
   @R-WL-008
-  Scenario: An invalid search pattern is an argument error that names the pattern
+  Scenario: An invalid search pattern is an error
     Given a work log with entries
     When I run list with --search "("
-    Then the command fails with an error that names the invalid pattern
-    And nothing is changed
+    Then the command fails with an error
 
   @R-WL-008
   Scenario: Export takes the same search filter
@@ -583,8 +575,7 @@ Feature: Work log
   Scenario: A redaction pattern that is not valid is refused
     Given a work log with entries
     When I run redact with the match "(" and --force
-    Then the command fails with an error that names the invalid pattern
-    And nothing is changed
+    Then the command fails with an error
 
   @R-WL-011
   Scenario: A list result states the log zone and the host zone

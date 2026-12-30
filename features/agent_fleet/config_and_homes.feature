@@ -75,7 +75,7 @@ Feature: Fleet configuration and agent homes
       | ../outside/{name}/_inbox/ |
 
   @R-CFG-003
-  Scenario: The lowercase and as-written name placeholders both fill the template
+  Scenario: The as-written name placeholder fills the template with the name as written
     Given a fleet whose inboxes template is "{root}/{Name}/_inbox/" and an agent entry written as "Scout"
     When the agent's paths are resolved
     Then the inbox path uses the name "Scout" as written
@@ -402,13 +402,13 @@ Feature: Fleet configuration and agent homes
 
   @R-CFG-011
   Scenario: A detected agent is recorded as a temporary agent
-    Given a live agent that has no entry in the agents map
+    Given a fleet is selected and a live agent that has no entry in the agents map
     When the agent check runs
     Then the live agent is reported as a temporary agent
 
   @R-CFG-011
   Scenario: A detected agent is not written to the map
-    Given a live agent that has no entry in the agents map
+    Given a fleet is selected and a live agent that has no entry in the agents map
     When the agent check runs
     Then the agents map in the configuration file is unchanged
 
@@ -536,10 +536,11 @@ Feature: Fleet configuration and agent homes
     Then the setup check reports a "config" finding
 
   @R-CFG-027
-  Scenario: The fleet folder holds the authored files
-    Given a fleet folder created by setup
+  Scenario: The fleet folder holds every authored file and all of them are tracked
+    Given a fleet folder with the fleet configuration, the policy and its schema, the shared and per-agent "AGENTS.md" files and homes, and the "_data" folder
     When its contents are listed
-    Then it holds the fleet configuration, the policy, and the "_data" folder
+    Then each of those authored files and folders is present
+    And all of them are tracked files of the fleet folder
 
   @R-CFG-027
   Scenario: Lock and backup files live under the XDG state folder

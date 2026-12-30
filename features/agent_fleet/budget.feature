@@ -385,7 +385,8 @@ Feature: Budget
   Scenario: A seat of a fleet role is never counted as a working member seat
     Given a pool whose members include a captain seat that is working
     When the watch stops the pool
-    Then the captain seat gets the stop text and not the worker text
+    Then the captain seat is not counted as a working member seat
+    And it gets no worker text
 
   @R-BUD-015
   Scenario: A new day line differing by 0.5 points arms a new stop
@@ -620,11 +621,11 @@ Feature: Budget
     Then a near_full urgent note goes to the quartermaster
 
   @R-BUD-023
-  Scenario: A pool at 100 warns again and stops nothing
+  Scenario: A pool at 100 warns again and the watch kills no seat process
     Given a percent pool at 100 percent
     When the watch runs
     Then a full urgent note goes to the quartermaster
-    And no seat is stopped automatically
+    And the watch kills no process of any seat
 
   @R-BUD-024
   Scenario Outline: Each budget alert has its level
@@ -674,3 +675,10 @@ Feature: Budget
     Given an amount pool whose spend passes its cap
     When the watch runs
     Then the amount_stop is sent and the same decision-log question is added
+
+  @R-BUD-017
+  Scenario: A pool whose watch has not run is reported stale
+    Given a pool whose watch last ran three budget-watch intervals ago
+    When the pool status is read
+    Then the pool shows status stale with reason watch_not_running
+    And the report gives the pool's last_run

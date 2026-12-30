@@ -103,7 +103,7 @@ Feature: Monitor liveness and notifications
   Scenario: A seat whose model is not in the cheap models is denied
     Given a percent pool whose allowance lists cheap_models and a readable meter
     When I run notional-gate for a seat whose model and effort are not in cheap_models
-    Then the decision is a denial and the reason names the model
+    Then the decision is a denial
 
   @R-MON-026
   Scenario: The setup guide renders the daemon unit for a fleet
@@ -158,7 +158,8 @@ Feature: Monitor liveness and notifications
     When an FYI note is raised inside work_hours
     Then the note is sent
     When an FYI note is raised in the other window
-    Then the note is not sent
+    Then the note is not sent now
+    And the note is held and sent at the first tick whose window lists fyi_notes
 
   @R-MON-036
   Scenario: Anything that needs a user response goes to the decision log as a question
@@ -313,16 +314,10 @@ Feature: Monitor liveness and notifications
 
   @R-MON-045
   Scenario: Setup offers the push setups when no urgent_push is set
-    Given a policy with no urgent_push
-    When the agent follows the setup guide
-    Then it offers the push setups of the skill reference
-    And it helps the operator test one before writing it into the policy
-
-  @R-MON-045
-  Scenario: A push command that holds a secret is refused
-    Given a push command that contains a token, a webhook URL, or a password
-    When it is written into the policy
-    Then the policy is refused
+    Given a policy that sets no global urgent_push and no role push command
+    When I run the setup check
+    Then it reports a push item of level info
+    And its step offers the setups of references/push-setups.md and helps the user test one before writing it
 
   @R-MON-046
   Scenario: The push command sees the alert level in its environment

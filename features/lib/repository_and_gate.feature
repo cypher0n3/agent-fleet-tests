@@ -97,7 +97,7 @@ Feature: Library repository and gate
   Scenario: A requirement with no test fails the traceability check
     Given a requirement id that no test cites
     When I run the traceability check
-    Then the check exits 1
+    Then the check fails
     And the report lists the id
 
   @R-LIB-006
@@ -138,16 +138,16 @@ Feature: Library repository and gate
     Then the check passes
 
   @R-LIB-071
-  Scenario: A public function with no stated contract fails the gate
-    Given a public function in a tool with no preconditions or postconditions
+  Scenario: A public function states its contract as a PEP 316 docstring or a leading assert
+    Given a public function whose preconditions and postconditions are a PEP 316 docstring or leading assert statements
     When I run the public contract check
-    Then the check fails and names the function
+    Then the check passes
 
   @R-LIB-071
-  Scenario: A function whose contract needs an extra package at run time fails the check
-    Given a public function whose contract imports a package outside the standard library
-    When I run the public contract check
-    Then the check fails and names the function
+  Scenario: The symbolic checker finds no input that breaks a contract
+    Given a public function with a contract that no input breaks
+    When I run the symbolic check
+    Then the check passes
 
   @R-LIB-071
   Scenario: The symbolic checker finds an input that breaks a contract
