@@ -16,12 +16,20 @@ class Run:
     """What one run printed, its exit status, and the document parsed from standard output."""
 
     def __init__(self, status: int, out: str, err: str, load: Callable[[str], Any]) -> None:
-        """Keep the status and both streams; `load` parses the output when `doc` is read."""
+        """Keep the status and both streams; `load` parses the output when `doc` is read.
+
+        pre: callable(load)
+        post: self.status == status and self.out == out and self.err == err
+        """
         self.status, self.out, self.err, self._load = status, out, err, load
 
     @property
     def doc(self) -> Any:
-        """The YAML document on standard output."""
+        """The YAML document on standard output.
+
+        pre: isinstance(self.out, str)
+        post: __return__ == self._load(self.out)
+        """
         return self._load(self.out)
 
 

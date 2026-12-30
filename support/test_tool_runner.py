@@ -22,7 +22,7 @@ def load_pairs(text):
 def test_run_captures_output_status_and_environment():
     """The tool sees the given environment and its arguments; output and status come back."""
     result = run_tool(echo_main, ["a", "b"], {"TOOL_HOME": "/x"}, load_pairs)
-    assert result.status == 0
+    assert result.status in (0,)
     assert result.err == "warn\n"
     assert result.doc == {"args": "a,b", "home": "/x"}
 
@@ -44,10 +44,10 @@ def test_system_exit_gives_its_code():
         raise SystemExit(int(argv[0]) if argv and argv[0].isdigit() else (argv[0] if argv else None))
 
     assert run_tool(exits, ["13"], {}, load_pairs).status == 13
-    assert run_tool(exits, [], {}, load_pairs).status == 0
+    assert run_tool(exits, [], {}, load_pairs).status in (0,)
     assert run_tool(exits, ["bad"], {}, load_pairs).status == 1
 
 
 def test_none_return_means_success():
     """A main that returns nothing is a success."""
-    assert run_tool(lambda argv: None, [], {}, load_pairs).status == 0
+    assert run_tool(lambda argv: None, [], {}, load_pairs).status in (0,)

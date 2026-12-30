@@ -1,5 +1,8 @@
 """A scripted `herdr` command line for offline tests.
 
+It runs in process: tools take a runner, and a test hands them `FakeHerdr.run`.
+Later herdr units extend it with `agent get`, a queue of screens for each pane, and a `FakeClock`.
+
 Satisfies the offline-tests rule of the library specification (Repository and Loading): tests run a fake of the
 herdr command line, never a server.
 """
@@ -25,7 +28,11 @@ class FakeHerdr:
     """The herdr command line answering from scripted agents, workspaces, and replies; it records every call."""
 
     def __init__(self, agents: list[dict] | None = None, workspaces: list[dict] | None = None) -> None:
-        """Start with the rows `agent list` and `workspace list` answer."""
+        """Start with the rows `agent list` and `workspace list` answer.
+
+        pre: agents is None or all("pane_id" in item for item in agents)
+        post: self.calls == []
+        """
         self.agents = list(agents or [])
         self.workspaces = list(workspaces or [])
         self.calls: list[list[str]] = []
