@@ -1,7 +1,7 @@
 """Tests of the generated entry bootstrap blocks, their generator, and the bootstrap code itself.
 
 Cites R-LIB-002 (each tool finds its library from its own location and reports a missing library as
-skill_missing with exit 13) and R-LIB-006 (the gate regenerates the blocks and fails when one differs).
+lib_missing with exit 13) and R-LIB-006 (the gate regenerates the blocks and fails when one differs).
 """
 
 import importlib.util
@@ -187,7 +187,7 @@ def test_the_bootstrap_without_the_library_exits_13_with_the_record(tmp_path, mo
         runpy.run_path(str(copy))
     assert caught.value.code == 13
     out = capsys.readouterr().out
-    assert out.splitlines()[:2] == ["error:", "  code: skill_missing"]
+    assert out.splitlines()[:2] == ["error:", "  code: lib_missing"]
     assert "agent-fleet-lib" in out and "dotagents" in out and "retryable: false" in out
     assert "Error" not in out
 

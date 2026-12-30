@@ -15,7 +15,7 @@ Feature: Library repository and gate
     Given a copy of a tool in a skills root with no agent-fleet-lib folder
     When I run the tool
     Then the exit code is 13
-    And standard output is a YAML record with code skill_missing and retryable false
+    And standard output is a YAML record with code lib_missing and retryable false
     And the message names agent-fleet-lib and says to install the agent-fleet skills with dotagents
     And the record has no terminal Error line
 

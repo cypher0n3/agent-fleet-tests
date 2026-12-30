@@ -37,20 +37,17 @@ def _tool_behind_a_link(tmp_path):
 
 
 @when("I run the tool", target_fixture="outcome")
-def _run_the_tool(tool):
-    return subprocess.run([sys.executable, str(tool)], capture_output=True, text=True, check=False)
+def _run_the_tool(tool, context):
+    outcome = subprocess.run([sys.executable, str(tool)], capture_output=True, text=True, check=False)
+    context["result"] = outcome.returncode
+    return outcome
 
 
-@then("the exit code is 13")
-def _exit_13(outcome):
-    assert outcome.returncode == 13
-
-
-@then("standard output is a YAML record with code skill_missing and retryable false")
+@then("standard output is a YAML record with code lib_missing and retryable false")
 def _record_fields(outcome):
     lines = outcome.stdout.splitlines()
     assert lines[0] == "error:"
-    assert "  code: skill_missing" in lines
+    assert "  code: lib_missing" in lines
     assert "  retryable: false" in lines
 
 

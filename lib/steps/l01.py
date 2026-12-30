@@ -6,19 +6,12 @@ published one.
 
 import importlib
 
-import pytest
 from pytest_bdd import given, parsers, then, when
 
 from .numbers import expand
 
 exit_codes = importlib.import_module("agent_fleet_lib.exit_codes")
 exit_help = importlib.import_module("agent_fleet_lib.exit_help")
-
-
-@pytest.fixture(name="context")
-def fixture_context():
-    """Return the values one scenario passes from step to step."""
-    return {}
 
 
 @given("the published exit code table")
@@ -67,13 +60,6 @@ def given_check(context):
 def when_run(context):
     """Run what the scenario's given step set up."""
     context["result"] = context["run"]()
-
-
-@then(parsers.parse("the exit code is {code:d}"))
-def then_exit_code(context, code):
-    """The result is the code, or the row that holds it."""
-    result = context["result"]
-    assert (result["code"] if isinstance(result, dict) else result) == code
 
 
 @then("the findings are in the document with no error record")
