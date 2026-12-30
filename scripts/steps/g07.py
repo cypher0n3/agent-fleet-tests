@@ -1,70 +1,8 @@
-"""Steps and helpers for the repository layout scenarios (G07)."""
-
-import ast
-import os
-import shutil
-import subprocess
-import sys
-from pathlib import Path
+"""Steps for the repository layout scenarios (G07)."""
 
 from pytest_bdd import given, then, when
 
-ROOT = Path(__file__).resolve().parents[3]
-SKILLS = ["agent-fleet", "agent-fleet-lib", "decision-log", "herdr", "task-management", "work-log"]
-PARTS = ["SKILL.md", "scripts", "references", "assets"]
-OWN_PACKAGES = {
-    "agent_fleet_lib", "agent_fleet_skill", "herdr_lib", "decision_log_lib", "work_log_lib", "task_management",
-}
-SCAN_FILE = "notes.txt"
-
-
-def skill_folders(root):
-    """The sorted names of top-level folders that hold a SKILL.md or carry one of the fixed skill names."""
-    return sorted(p.name for p in root.iterdir() if p.is_dir() and ((p / "SKILL.md").exists() or p.name in SKILLS))
-
-
-def missing_parts(root):
-    """Each `folder/part` that a skill folder lacks."""
-    return [f"{name}/{part}" for name in SKILLS for part in PARTS if not (root / name / part).exists()]
-
-
-def foreign_imports(sources):
-    """Map each source name to its imports that are neither standard library nor the suite's own."""
-    found = {}
-    for name, text in sources.items():
-        modules = []
-        for node in ast.walk(ast.parse(text)):
-            if isinstance(node, ast.Import):
-                modules += [alias.name.split(".")[0] for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
-                modules.append(node.module.split(".")[0])
-        bad = [m for m in modules if m not in sys.stdlib_module_names and m not in OWN_PACKAGES]
-        if bad:
-            found[name] = bad
-    return found
-
-
-def shipped_sources(root):
-    """The text of every Python file under a skill's `scripts` folder, keyed by its path."""
-    return {
-        str(path.relative_to(root)): path.read_text(encoding="utf-8")
-        for name in SKILLS
-        for path in sorted((root / name / "scripts").rglob("*.py"))
-    }
-
-
-def scan(folder, text):
-    """Run `just scan-private` in a fresh git repository holding this checkout's justfile and one tracked file."""
-    folder.mkdir(parents=True)
-    shutil.copy(ROOT / "justfile", folder / "justfile")
-    (folder / SCAN_FILE).write_text(text, encoding="utf-8")
-    env = {**os.environ, "PRIVATE_PATTERNS_FILE": str(folder / "no-patterns.txt")}
-    env.pop("CI", None)
-    subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
-    subprocess.run(["git", "add", "."], cwd=folder, check=True)
-    return subprocess.run(
-        ["just", "scan-private"], cwd=folder, env=env, capture_output=True, text=True, check=False,
-    )
+from .layout import ROOT, SCAN_FILE, SKILLS, foreign_imports, missing_parts, scan, shipped_sources, skill_folders
 
 
 @given("the repository checkout", target_fixture="checkout")
