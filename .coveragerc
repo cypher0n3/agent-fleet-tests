@@ -11,3 +11,5 @@ source =
 [report]
 fail_under = 100
 show_missing = True
+# The skill folders are not Python packages, so without this a file no test imports would be left out of the report.
+include_namespace_packages = True

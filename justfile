@@ -22,7 +22,7 @@ test:
     cd "{{ root_dir }}/.."
     [ -f docs/specs/agent-fleet-lib.md ] || { echo "Error: run inside an agent-fleet checkout as its tests/ submodule." >&2; exit 1; }
     # Coverage has nothing to report until a skill holds Python code; from then on the report and its floor apply.
-    if [ -n "$(git ls-files -- 'agent-fleet/*.py' 'agent-fleet-lib/*.py' 'decision-log/*.py' 'herdr/*.py' 'task-management/*.py' 'work-log/*.py')" ]; then
+    if [ -n "$(git ls-files -co --exclude-standard -- 'agent-fleet/**/*.py' 'agent-fleet-lib/**/*.py' 'decision-log/**/*.py' 'herdr/**/*.py' 'task-management/**/*.py' 'work-log/**/*.py')" ]; then
       report='coverage report --rcfile=tests/.coveragerc'
     else
       report='echo "test: no skill code to measure yet"'
