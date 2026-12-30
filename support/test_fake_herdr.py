@@ -10,7 +10,7 @@ def test_agent_list_returns_scripted_rows():
     rows = [row("w1:p2", "worker"), row("w1:p3", "helper", status="working")]
     herdr = FakeHerdr(agents=rows)
     done = herdr.run(["agent", "list"])
-    assert done.returncode in (0,)
+    assert not done.returncode
     assert json.loads(done.stdout) == {"result": {"agents": rows}}
     assert herdr.calls == [["agent", "list"]]
 
