@@ -138,6 +138,15 @@ def test_usage_errors_exit_2_with_a_yaml_record(argv):
     assert "  usage: \"sync_bootstrap.py [--check] [SKILLS_ROOT]\"\n" in out
 
 
+def test_a_missing_or_non_directory_folder_is_a_usage_error(tmp_path):
+    """A folder that does not exist, or is a file, gives the usage record and exit 2, not a traceback."""
+    (tmp_path / "file.txt").write_text("x")
+    for target in (tmp_path / "absent", tmp_path / "file.txt"):
+        status, out = run_main(str(target))
+        assert status == 2
+        assert out.startswith("error:\n  code: usage_error\n")
+
+
 def test_the_script_runs_as_main(skills, monkeypatch, capsys):
     """Run as a program the script exits with the status of main; imported it does nothing."""
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--check", str(skills)])
@@ -168,11 +177,14 @@ def test_the_bootstrap_puts_the_library_scripts_first(tmp_path, monkeypatch):
 def test_the_bootstrap_without_the_library_exits_13_with_the_record(tmp_path, monkeypatch, capsys):
     """With no library the bootstrap prints its own record and exits 13.
 
-    The link resolves to this checkout, which holds the library, so the lookup is made to find no SKILL.md.
+    The asset is copied into a folder with no library beside it, so the lookup finds no SKILL.md.
     """
-    monkeypatch.setattr(Path, "is_file", lambda self: False)
+    copy = tmp_path / "herdr" / "scripts" / "tool.py"
+    copy.parent.mkdir(parents=True)
+    copy.write_text(ASSET.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(sys, "path", list(sys.path))
     with pytest.raises(SystemExit) as caught:
-        run_bootstrap(tmp_path / "herdr" / "scripts" / "tool.py", monkeypatch)
+        runpy.run_path(str(copy))
     assert caught.value.code == 13
     out = capsys.readouterr().out
     assert out.splitlines()[:2] == ["error:", "  code: skill_missing"]
