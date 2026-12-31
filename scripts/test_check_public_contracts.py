@@ -4,7 +4,7 @@ Serves the gate's contract step (specification agent-fleet-lib: The Gate, step 6
 function states its preconditions and postconditions as PEP 316 docstring lines or leading assert statements.
 """
 
-import importlib
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -13,8 +13,9 @@ import pytest
 from pytest_bdd import scenario
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-check = importlib.import_module("check_public_contracts")
+SPEC = importlib.util.spec_from_file_location("check_public_contracts", SCRIPTS / "check_public_contracts.py")
+check = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(check)
 
 pytest_plugins = ["tests.scripts.steps.g06"]
 
@@ -86,6 +87,34 @@ def test_unreadable_file_exits_two(tmp_path):
     missing = subprocess.run([sys.executable, str(SCRIPTS / "check_public_contracts.py"), str(tmp_path / "none.py")],
                              capture_output=True, text=True, check=False)
     assert missing.returncode == 2
+
+
+def test_public_functions_in_compound_statements_are_checked():
+    """R-LIB-071: a public def under try/except, if/else, with, for, or while is reported; a private one is not."""
+    source = (
+        "try:\n    import tomllib\nexcept ImportError:\n    def load():\n        return 1\n\n"
+        "if True:\n    def first():\n        return 1\nelse:\n    def second():\n        return 1\n\n"
+        "with open('x') as handle:\n    def third():\n        return 1\n\n"
+        "for _ in ():\n    def fourth():\n        return 1\n\n"
+        "class Box:\n    if True:\n        def fifth(self):\n            return 1\n\n"
+        "if True:\n    def _private():\n        return 1\n"
+    )
+    assert [name for _, name in check.missing_contracts(source)] == [
+        "load", "first", "second", "third", "fourth", "Box.fifth"]
+
+
+def test_every_path_is_checked_when_one_fails(tmp_path):
+    """R-LIB-071: an unparsable path does not stop the run; all misses print and the exit status is 2."""
+    broken = tmp_path / "a_broken.py"
+    broken.write_text("def broken(:\n", encoding="utf-8")
+    bare = tmp_path / "b_bare.py"
+    bare.write_text(BARE, encoding="utf-8")
+    command = [sys.executable, str(SCRIPTS / "check_public_contracts.py"), str(broken), str(tmp_path / "none.py"),
+               str(bare)]
+    outcome = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert outcome.returncode == 2
+    assert f"{bare}:1: add" in outcome.stdout
+    assert outcome.stderr.count("cannot check") == 2
 
 
 def test_default_paths_are_the_shipped_skill_scripts(tmp_path):
