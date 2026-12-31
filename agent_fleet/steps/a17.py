@@ -8,14 +8,14 @@ SKILL_DIR = Path(__file__).resolve().parents[3] / "agent-fleet"
 
 # Each lifecycle topic and the text of SKILL.md that covers it.
 TOPICS = {
-    "setup": "fleet_setup_check.py",
+    "setup": "run `fleet_setup_check.py` before kickoff",
     "launch and relaunch": "## Launching Agents",
     "the monitor daemon": "## Fleet Monitor Daemon",
     "the captain wake procedure": "## Captain Wake Procedure",
     "kickoff": "## Kickoff",
-    "task tracking": "task-management",
+    "task tracking": "Update your board items with the `task-management` CLI",
     "the decision queue": "## Operator Decisions",
-    "multiple harnesses": "agent-harnesses.yaml",
+    "multiple harnesses": "Harness commands come from the shipped `assets/agent-harnesses.yaml`",
     "multi-repo fleets": "## Meta Repositories",
     "the quartermaster": "## Quartermaster Duties",
 }
