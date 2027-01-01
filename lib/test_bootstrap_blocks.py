@@ -69,6 +69,12 @@ def test_render_and_sync_replace_only_the_block():
     assert "R-LIB-002" not in blocks.render_block(blocks.source_text())
 
 
+def test_a_source_that_opens_a_docstring_it_never_closes_is_refused():
+    """R-LIB-002: render_block fails loudly instead of writing a block from a broken source."""
+    with pytest.raises(ValueError, match="never closes"):
+        blocks.render_block('"""unclosed\nmain()\n')
+
+
 def test_a_block_at_the_end_of_a_file_without_a_newline_and_missing_markers():
     """A block with no trailing newline is replaced; no marker pair, or END before BEGIN, gives None."""
     assert blocks.sync_text(f"{blocks.BEGIN}\nold\n{blocks.END}", SOURCE) == blocks.render_block(SOURCE)
