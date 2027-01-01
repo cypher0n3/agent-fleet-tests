@@ -40,3 +40,11 @@ def test_fixture_with_broken_postcondition_fails_the_recipe():
     assert outcome.returncode == 1
     assert re.search(r"when calling negate\([^)\n]*\)", outcome.stdout)
     assert str(FIXTURE) in outcome.stdout
+
+
+def test_recipe_without_a_path_checks_the_shipped_library():
+    """R-LIB-071: with no PATH the recipe checks agent-fleet-lib/scripts instead of passing with nothing checked."""
+    shown = subprocess.run(["just", "--show", "check-crosshair"], cwd=ROOT, capture_output=True, text=True,
+                           check=True, timeout=30).stdout
+    assert 'check-crosshair PATH="agent-fleet-lib/scripts":' in shown
+    assert "exit 0" not in shown
