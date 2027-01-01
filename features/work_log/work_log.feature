@@ -485,29 +485,29 @@ Feature: Work log
     And the error lists the full forms
 
   @R-WL-008
-  Scenario: List search uses the shared matcher
-    Given a work log with one entry whose title holds the word "regression" and one that does not
-    When I run list with --search regression
-    Then only the entry whose title holds the word is listed
+  Scenario: A search finds the texts that hold the pattern
+    Given two texts, one holding the word "regression" and one that does not
+    When I search the texts for "regression"
+    Then only the text that holds the word is found
 
   @R-WL-008
-  Scenario: Search follows smart case like the other tools
-    Given a work log with one entry titled "Deploy" and one titled "deploy"
-    When I search for "deploy" and then for "Deploy"
-    Then the lowercase search matches both entries
-    And the capitalised search matches only the capitalised title
+  Scenario: A search follows smart case
+    Given two texts, "Deploy" and "deploy"
+    When I search the texts for "deploy" and then for "Deploy"
+    Then the lowercase search finds both texts
+    And the capitalised search finds only the capitalised text
 
   @R-WL-008
-  Scenario: An invalid search pattern is an error
-    Given a work log with entries
-    When I run list with --search "("
-    Then the command fails with an error
+  Scenario: An invalid search pattern is a usage error
+    Given two texts, "one" and "two"
+    When I search the texts for "("
+    Then the search fails with a usage error naming the pattern
 
   @R-WL-008
-  Scenario: Export takes the same search filter
-    Given a work log with two entries and one matches "unit"
-    When I export with --search unit
-    Then the export holds only the matching entry
+  Scenario: Several patterns find a text when any one of them matches
+    Given two texts, "ship the unit" and "write the notes"
+    When I search the texts for "unit" and "notes" together
+    Then both texts are found
 
   @R-WL-009
   Scenario: The skill text tells agents to change the log only with the tool

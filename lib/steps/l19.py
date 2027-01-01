@@ -1,103 +1,82 @@
 """Steps for the R-WL-008 scenarios of features/work_log/work_log.feature.
 
-Each step runs the shared matcher in process. The entries the scenario names are the log, and list and export
-keep the entries whose title the matcher accepts.
+Each step runs the shared text search in process over a set of texts the scenario names.
 """
 
-from pytest_bdd import given, then, when
+from pytest_bdd import given, parsers, then, when
 
-from agent_fleet_lib import text_matcher
-
-
-def _keep(context, pattern):
-    """Keep the entries whose title the shared matcher accepts for pattern."""
-    matcher = text_matcher.Matcher(text_matcher.Options((pattern,)))
-    context["listed"] = [entry for entry in context["entries"] if matcher.accepts(entry["title"])]
+from agent_fleet_lib import text_search
+from agent_fleet_lib.errors import FleetError
 
 
-@given('a work log with one entry whose title holds the word "regression" and one that does not')
-def given_one_title_holds_regression(context):
-    """Two entries, and only the first title holds the word."""
-    context["entries"] = ({"title": "a regression in the gate"}, {"title": "the notes landed"})
+def _found(context, *patterns):
+    """Return the texts the shared search accepts for patterns."""
+    matcher = text_search.Matcher(text_search.Options(tuple(patterns)))
+    return [text for text in context["texts"] if matcher.accepts(text)]
 
 
-@when("I run list with --search regression")
-def when_list_search_regression(context):
-    """List the entries the shared matcher accepts for regression."""
-    _keep(context, "regression")
+@given('two texts, one holding the word "regression" and one that does not')
+def given_one_text_holds_regression(context):
+    """Two texts, and only the first holds the word."""
+    context["texts"] = ("a regression in the gate", "the notes landed")
 
 
-@then("only the entry whose title holds the word is listed")
-def then_only_the_word(context):
-    """The listed titles are the one entry that holds the word."""
-    assert [entry["title"] for entry in context["listed"]] == ["a regression in the gate"]
+@given(parsers.parse('two texts, "{first}" and "{second}"'))
+def given_two_texts(context, first, second):
+    """The two texts the scenario names."""
+    context["texts"] = (first, second)
 
 
-@given('a work log with one entry titled "Deploy" and one titled "deploy"')
-def given_deploy_titles(context):
-    """One capitalised title and one lowercase title."""
-    context["entries"] = ({"title": "Deploy"}, {"title": "deploy"})
+@when(parsers.parse('I search the texts for "{pattern}"'))
+def when_search_for(context, pattern):
+    """Search the texts, keeping a refusal for the scenario to inspect."""
+    context["error"] = None
+    try:
+        context["found"] = _found(context, pattern)
+    except FleetError as error:
+        context["error"] = error
 
 
-@when('I search for "deploy" and then for "Deploy"')
+@when('I search the texts for "deploy" and then for "Deploy"')
 def when_search_both_cases(context):
     """Search once with a lowercase pattern and once with a capital."""
-    titles = [entry["title"] for entry in context["entries"]]
-    lower = text_matcher.Matcher(text_matcher.Options(("deploy",)))
-    upper = text_matcher.Matcher(text_matcher.Options(("Deploy",)))
-    context["lower"] = [title for title in titles if lower.accepts(title)]
-    context["upper"] = [title for title in titles if upper.accepts(title)]
+    context["lower"] = _found(context, "deploy")
+    context["upper"] = _found(context, "Deploy")
 
 
-@then("the lowercase search matches both entries")
-def then_lowercase_matches_both(context):
-    """A lowercase pattern matches both titles."""
+@when('I search the texts for "unit" and "notes" together')
+def when_search_two_patterns(context):
+    """Search with two patterns at once."""
+    context["found"] = _found(context, "unit", "notes")
+
+
+@then("only the text that holds the word is found")
+def then_only_the_word(context):
+    """The one text that holds the word is found."""
+    assert context["found"] == ["a regression in the gate"]
+
+
+@then("the lowercase search finds both texts")
+def then_lowercase_finds_both(context):
+    """A lowercase pattern finds both texts."""
     assert context["lower"] == ["Deploy", "deploy"]
 
 
-@then("the capitalised search matches only the capitalised title")
-def then_capital_matches_one(context):
-    """A pattern with a capital matches only the capitalised title."""
+@then("the capitalised search finds only the capitalised text")
+def then_capital_finds_one(context):
+    """A pattern with a capital finds only the capitalised text."""
     assert context["upper"] == ["Deploy"]
 
 
-@given("a work log with entries")
-def given_entries(context):
-    """A log that holds entries, so the search has a log to refuse."""
-    context["entries"] = ({"title": "one"}, {"title": "two"})
+@then("the search fails with a usage error naming the pattern")
+def then_search_fails(context):
+    """The search raised a usage error, and the error names the pattern."""
+    assert isinstance(context["error"], FleetError)
+    assert context["error"].code == "usage"
+    assert context["error"].subject == "("
 
 
-@when('I run list with --search "("')
-def when_list_search_is_invalid(context):
-    """An invalid pattern is an error, and the message names it."""
-    try:
-        text_matcher.Matcher(text_matcher.Options(("(",)))
-    except ValueError as error:
-        context["error"] = error
-    else:
-        context["error"] = None
-
-
-@then("the command fails with an error")
-def then_command_fails(context):
-    """The search raised, and the message names the pattern."""
-    assert isinstance(context["error"], ValueError)
-    assert "(" in str(context["error"])
-
-
-@given('a work log with two entries and one matches "unit"')
-def given_one_matches_unit(context):
-    """Two entries, and one title matches unit."""
-    context["entries"] = ({"title": "ship the unit"}, {"title": "write the notes"})
-
-
-@when("I export with --search unit")
-def when_export_search_unit(context):
-    """Export keeps the entries the shared matcher accepts for unit."""
-    _keep(context, "unit")
-
-
-@then("the export holds only the matching entry")
-def then_export_holds_the_match(context):
-    """The export holds the one matching title."""
-    assert [entry["title"] for entry in context["listed"]] == ["ship the unit"]
+@then("both texts are found")
+def then_both_found(context):
+    """Each text matches one of the patterns."""
+    assert context["found"] == list(context["texts"])
