@@ -51,8 +51,15 @@ def test_anchor_is_rejected_with_its_line():
     ("%YAML 1.2\na: 1\n", "directives"),
     ("a: 1\n%YAML 1.1\n", "directives"),
     ("1: a\n", "not a string"),
-    ("a: 1\n---\nb: 2\n", "expected"),
-    ("---\na: 1\n...\n", "expected"),
+    ("a: 1\n---\nb: 2\n", "`---`"),
+    ("---\na: 1\n...\n", "`...`"),
+    ("---\n---\na: 1\n", "`---`"),
+    ("...\na: 1\n", "`...`"),
+    ("a: 1\n... # c\n", "`...`"),
+    ("- a\n---\n", "`---`"),
+    ("a:\n  b: 1\n--- \n", "`---`"),
+    (": :\n", "expected"),
+    (": b:\n", "expected"),
     ("--- a\n", "directives"),
     ("a: |2\n  x\n", "indentation indicator"),
     ("a: |\n", "empty block"),
@@ -144,6 +151,25 @@ def test_bytes_that_are_not_utf8_raise():
     ("a: [ ]\n", {"a": []}),
     ("nothing: # why\n", {"nothing": None}),
     ("a: 1", {"a": 1}),
+    ("- \t#x\n", [None]),
+    ("- \t# x\n- y\n", [None, "y"]),
+    ("a: x\t\n", {"a": "x"}),
+    ("a: x \t # c\n", {"a": "x"}),
+    ("a\t: 1\n", {"a": 1}),
+    ("- \ta\n", ["a"]),
+    ("- a\t\n", ["a"]),
+    ("- \tk: 1\n   j: 2\n", [{"k": 1, "j": 2}]),
+    ("a:\t\nb: 1\n", {"a": None, "b": 1}),
+    ("---a: 1\n", {"---a": 1}),
+    ("...a: 1\n", {"...a": 1}),
+    ("a: 1\n---a: 2\n", {"a": 1, "---a": 2}),
+    ("--- # c\na: 1\n", {"a": 1}),
+    ("---\t# c\na: 1\n", {"a": 1}),
+    ("--- \n# c\na: 1\n", {"a": 1}),
+    (":a: 1\n", {":a": 1}),
+    ("a: [x#y]\n", {"a": ["x#y"]}),
+    ("a: [-1, -x, ?y, '- z', '?']\n", {"a": [-1, "-x", "?y", "- z", "?"]}),
+    ("a: {k: '#', j: \"x #\"}\n", {"a": {"k": "#", "j": "x #"}}),
 ])
 def test_load_reads_the_subset(text, value):
     """Block mappings, sequences, scalars, and empty roots load as their values (R-LIB-050)."""
@@ -239,6 +265,14 @@ def test_flow_collections_list_each_outer_line_once():
     ("a: ['it\n", "unterminated"),
     ("a: [\"\\q\"]\n", "escape"),
     ("a: [@x]\n", "not supported"),
+    ("a: [x #]\n", "comment"),
+    ("a: [x #c]\n", "comment"),
+    ("a: {k: x\t#c}\n", "comment"),
+    ("a: {? x: 1}\n", "not supported"),
+    ("a: [- x]\n", "not supported"),
+    ("a: [-]\n", "not supported"),
+    ("a: [?]\n", "not supported"),
+    ("a: {-: 1}\n", "not supported"),
     ("- [1, 2]\n", "directly inside a sequence"),
     ("- {a: 1}\n- [1]\n", "directly inside a sequence"),
 ])
@@ -247,6 +281,71 @@ def test_flow_collection_errors_name_the_line(text, fragment):
     error = _error(text)
     assert fragment in str(error)
     assert error.line >= 1
+
+
+def _nest(levels, unit):
+    """Return `levels` nested block levels, each opened by `unit` at a deeper indent."""
+    return "".join(" " * (2 * level) + unit for level in range(levels))
+
+
+@pytest.mark.parametrize("text, line", [
+    (_nest(65, "a:\n") + " " * 130 + "b: 1\n", 65),
+    (_nest(200, "a:\n"), 65),
+    ("".join(" " * (4 * level) + "- a:\n" for level in range(300)), 33),
+    (_nest(64, "a:\n") + " " * 128 + "- x\n", 65),
+    ("a: " + "{a: " * 400 + "1" + "}" * 400 + "\n", 1),
+    ("a: " + "{a: [" * 40 + "1" + "]}" * 40 + "\n", 1),
+    ("- " + "{a: " * 70 + "1" + "}" * 70 + "\n", 1),
+    ("x: 1\na: " + "{b: " * 70 + "1" + "}" * 70 + "\n", 2),
+])
+def test_nesting_deeper_than_64_levels_is_refused_with_the_line(text, line):
+    """Hostile nesting raises YamlLiteError with the line, never RecursionError (R-LIB-050)."""
+    error = _error(text)
+    assert "nesting deeper than 64 levels" in str(error)
+    assert error.line == line
+
+
+def test_nesting_at_64_levels_loads():
+    """The ceiling is 64 levels of block and of flow nesting, and 64 deep still loads (R-LIB-050)."""
+    block = yaml.load(_nest(63, "a:\n") + " " * 126 + "b: 1\n")
+    for _ in range(63):
+        block = block["a"]
+    assert block == {"b": 1}
+    flow_map = yaml.load("a: " + "{a: " * 63 + "1" + "}" * 63 + "\n")
+    for _ in range(64):
+        flow_map = flow_map["a"]
+    assert flow_map == 1
+    both = yaml.load(_nest(63, "a:\n") + " " * 126 + "b: " + "{a: " * 64 + "1" + "}" * 64 + "\n")
+    assert both is not None
+
+
+class _SliceWatch(str):
+    """A string that records the widest slice taken from it, to show a scan reads in place."""
+
+    widest = 0
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            stop = len(self) if key.stop is None else key.stop
+            type(self).widest = max(type(self).widest, stop - (key.start or 0))
+        return super().__getitem__(key)
+
+
+def test_flow_scans_do_not_copy_the_rest_of_the_line():
+    """A long flow sequence of quoted scalars is scanned in place, so the cost is linear (R-LIB-050)."""
+    text = _SliceWatch("[" + ",".join(["'x'"] * 5000) + "]")
+    _SliceWatch.widest = 0
+    assert flow.flow_end(text) == len(text)
+    assert flow.flow_end("ab" + text, 2) == len(text) + 2
+    assert flow.flow_quote_end("ab'x'", 2) == 5
+    assert len(flow.parse_flow(text, dict, list)) == 5000
+    assert _SliceWatch.widest <= 16
+
+
+def test_a_long_flow_sequence_loads():
+    """Hundreds of thousands of quoted items load (R-LIB-050)."""
+    data = yaml.load("a: [" + ",".join(["'x'"] * 300000) + "]\n")
+    assert len(data["a"]) == 300000
 
 
 def test_scalar_edges():
