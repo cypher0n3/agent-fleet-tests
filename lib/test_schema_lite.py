@@ -64,7 +64,7 @@ def test_unsupported_keyword_raises_schema_error_when_reached():
 
 
 def test_a_satisfying_document_has_no_failures():
-    """Annotations, refs, types, and an unchecked instant all pass together."""
+    """Annotations, refs, types, and a stored instant all pass together."""
     lite = validator()
     schema = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -90,7 +90,7 @@ def test_a_satisfying_document_has_no_failures():
         },
     }
     document = {
-        "id": 1.0, "status": "a", "note": "created", "by": "a@b", "at": "not-a-time", "ratio": 1.5,
+        "id": 1.0, "status": "a", "note": "created", "by": "a@b", "at": "2026-12-27T15:04:05-05:00", "ratio": 1.5,
         "name": "abc", "ok": False, "empty": None, "tags": ["x"], "scores": {"k": 2}, "either": 3,
         "mode": "fixed", "free": [1],
     }
@@ -98,12 +98,21 @@ def test_a_satisfying_document_has_no_failures():
     assert lite.validate(document, schema) is None
 
 
-def test_instant_values_are_not_checked():
-    """x-format instant accepts any value; the instant check belongs to time_forms.parse."""
+def test_instant_values_must_be_in_the_stored_form():
+    """x-format instant accepts only the exact stored form; other times are refused, and non-strings follow address."""
     lite = validator()
-    assert lite.iter_errors("not-a-time", {"type": "string", "x-format": "instant"}) == []
+    schema = {"type": "string", "x-format": "instant"}
+    for good in ("2026-12-27T15:04:05-05:00", "2026-12-27T20:04:05+00:00", "2026-12-27T15:04:05+05:30"):
+        assert lite.iter_errors(good, schema) == []
+    for bad in ("not-a-time", "Z", "2026-12-27", "2026-12-27T15:04:05Z", "2026-12-27T15:04:05.5-05:00",
+                "2026-12-27 15:04:05-05:00", "2026-12-27T15:04-05:00", "2026-12-27T15:04:05-0500",
+                "2026-02-30T15:04:05-05:00", "2026-12-27T15:04:05-05:00\n", " 2026-12-27T15:04:05-05:00", ""):
+        assert lite.iter_errors(bad, schema) == [{"path": "$", "problem": "bad_instant"}], bad
     assert lite.iter_errors(1, {"x-format": "instant"}) == []
-    assert lite.iter_errors("Z", {"type": "string", "x-format": "instant", "pattern": "^a"})
+    assert lite.iter_errors(1, schema)[0]["problem"] == "wrong_type"
+    with pytest.raises(lite.SchemaValidationError) as raised:
+        lite.validate({"at": "soon"}, {"properties": {"at": schema}})
+    assert (raised.value.path, raised.value.problem) == ("$.at", "bad_instant")
 
 
 def test_address_format_is_checked():
