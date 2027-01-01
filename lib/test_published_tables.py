@@ -77,7 +77,8 @@ def test_retired_numbers_are_the_published_ones_and_unused():
     ("outcomes", lambda: ticks(re.search(r"`outcome` \((.*?)\)", SPEC).group(1))),
     ("note_codes", lambda: ticks(re.sub(r"\([^)]*\)", "", line_after("Note codes:")))),
     ("repair_steps", lambda: [word for word in ticks(re.search(
-        r"The steps \(.*?\), each a note `step`: (.*?)\.\n", SPEC).group(1)) if word != "pending"]),
+        r"The steps \(.*?\), each a note `step`: (.*?)\.\n", SPEC).group(1)) if word != "pending"]
+     + ticks(re.search(r"adds the pattern repairs (.*?) \(\[", SPEC).group(1))),
     ("ref_types", lambda: ticks(line_after("Built-in types:"))),
     ("meter_error_codes", lambda: ticks(re.search(r"meter error codes \((.*?)\)", SPEC).group(1))),
     ("agent_types", lambda: ticks(re.search(r"Agent types are the built-ins (.*?) \(no definition", SPEC).group(1))),
