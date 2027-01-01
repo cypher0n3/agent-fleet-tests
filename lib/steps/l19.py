@@ -99,5 +99,5 @@ def then_broken_found(context):
 @then("the results note how the pattern was read")
 def then_note_read(context):
     """One note names the pattern, its repaired form, and the rule."""
-    assert context["notes"] == [records.note("repaired", switch="--search", old="foo(", new="foo\\(",
-                                              step="escape_open_paren")]
+    expected = records.note("repaired", switch="--search", old="foo(", new="foo\\(", step="escape_open_paren")
+    assert context["notes"] == [expected]
