@@ -4,6 +4,7 @@ The scenarios of features/lib/repair_yaml_locks.feature that carry R-LIB-051 run
 """
 
 import importlib
+import time
 
 import pytest
 from pytest_bdd import scenario
@@ -290,3 +291,79 @@ def test_repair_raises_only_when_a_bad_keyword_is_reached():
         lite.repair("x", {"oneOf": [1]})
     assert lite.repair("x", {"x-other": 1, "x-format": "instant"}) == "x"
     assert lite.repair([], {"type": "array"}) == []
+
+
+def test_a_boolean_is_never_equal_to_a_number_at_any_depth():
+    """enum, const, and uniqueItems compare containers recursively with the same boolean rule."""
+    lite = validator()
+    assert lite.iter_errors([True], {"enum": [[1]]})[0]["problem"] == "not_in_list"
+    assert lite.iter_errors({"a": True}, {"const": {"a": 1}})[0]["problem"] == "not_const"
+    assert lite.iter_errors([[1], [True]], {"uniqueItems": True}) == []
+    assert lite.iter_errors([[1], [1.0]], {"uniqueItems": True})[0]["problem"] == "not_unique"
+    assert lite.iter_errors({"a": [1.0]}, {"const": {"a": [1]}}) == []
+    assert lite.iter_errors({"a": 1}, {"const": {"b": 1}})[0]["problem"] == "not_const"
+    assert lite.iter_errors([1, 2], {"const": [1]})[0]["problem"] == "not_const"
+    assert lite.iter_errors([None], {"uniqueItems": True}) == []
+    assert lite.iter_errors(["1", 1], {"uniqueItems": True}) == []
+
+
+def test_unique_items_is_linear():
+    """20,000 integers finish quickly and still find a repeated value."""
+    lite = validator()
+    started = time.monotonic()
+    assert lite.iter_errors(list(range(20000)), {"uniqueItems": True}) == []
+    assert lite.iter_errors(list(range(20000)) + [5], {"uniqueItems": True})[0]["problem"] == "not_unique"
+    assert time.monotonic() - started < 2
+
+
+def test_nesting_ceiling_is_64_levels():
+    """Document depth, $ref recursion, and oneOf recursion stop with a typed error that names the path."""
+    lite = validator()
+    schema = {"$defs": {"n": {"type": ["object", "null"], "additionalProperties": {"$ref": "#/$defs/n"}}},
+              "$ref": "#/$defs/n"}
+
+    def nested(levels):
+        value = None
+        for _ in range(levels):
+            value = {"a": value}
+        return value
+
+    assert lite.iter_errors(nested(60), schema) == []
+    with pytest.raises(lite.SchemaError, match=r"\$\.a\.a"):
+        lite.iter_errors(nested(200), schema)
+    recursive = {"$defs": {"a": {"oneOf": [{"$ref": "#/$defs/a"}]}}, "$ref": "#/$defs/a"}
+    with pytest.raises(lite.SchemaError, match="64"):
+        lite.iter_errors(1, recursive)
+    deep = nested(5000)
+    with pytest.raises(lite.SchemaError, match="64"):
+        lite.iter_errors(deep, {"enum": [1]})
+    with pytest.raises(lite.SchemaError, match="64"):
+        lite.iter_errors([deep], {"uniqueItems": True})
+
+
+@pytest.mark.parametrize("schema", [
+    {"type": [["a"]]},
+    {"type": [{}]},
+    {"minLength": "1"},
+    {"maxLength": 1.5},
+    {"minLength": True},
+    {"minLength": -1},
+    {"minimum": "0"},
+    {"maximum": None},
+    {"pattern": "("},
+    {"pattern": 1},
+    {"properties": {"a": True}},
+    {"properties": {"a": []}},
+    {"items": True},
+    {"oneOf": [True]},
+    {"required": [[]]},
+    {"required": [1]},
+    {"uniqueItems": "yes"},
+    True,
+])
+def test_a_malformed_keyword_value_raises_schema_error(schema):
+    """A wrong-typed keyword value is a SchemaError, never TypeError or re.error; no boolean subschema."""
+    with pytest.raises(validator().SchemaError):
+        validator().iter_errors({"a": 1}, schema)
+    with pytest.raises(validator().SchemaError):
+        validator().iter_errors("text", schema)
