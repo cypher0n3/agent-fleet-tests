@@ -509,6 +509,12 @@ Feature: Work log
     When I search the texts for "unit" and "notes" together
     Then both texts are found
 
+  @R-WL-008
+  Scenario: Export with a search holds only the matching entries
+    Given a work log with two entries and one matches "unit"
+    When I export with --search unit
+    Then the export holds only the matching entry
+
   @R-WL-009
   Scenario: The skill text tells agents to change the log only with the tool
     Given the work-log skill instructions

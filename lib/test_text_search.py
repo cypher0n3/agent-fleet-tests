@@ -131,6 +131,17 @@ def test_patterns_are_bounded():
     assert _usage(lambda: matcher(options(("a" * 1001,), fixed=True))).subject == "a" * 1001
 
 
+def test_leading_inline_flags_work_under_word_and_line():
+    """A pattern that starts with inline global flags keeps them under -w and -x."""
+    options = text_search.Options
+    matcher = text_search.Matcher
+    match = text_search.Match
+    assert matcher(options(("(?i)FOO",), word=True)).find("a FOO b\nfoo\nfoobar") == [match(1, 1), match(2, 2)]
+    assert matcher(options(("(?i)foo",), line=True, case="sensitive")).find("FOO\nfoo bar") == [match(1, 1)]
+    assert matcher(options(("(?x)foo # c",), line=True)).find("foo\nfoo c") == [match(1, 1)]
+    assert matcher(options(("(?i)(?x)f o o # c",), word=True, case="sensitive")).find("FOO\nfoob") == [match(1, 1)]
+
+
 def test_each_pattern_is_searched_on_its_own():
     """A flag group in one pattern does not reach another, and a line matches when any pattern matches."""
     options = text_search.Options
@@ -149,6 +160,8 @@ def test_switches_build_the_matcher_and_the_last_case_flag_wins():
 
     built = _parsed("-e", "Beta", "--regexp", "gamma", "-i", "-w", "-x", "-v", "-U", "-F")
     assert built.options == text_search.Options(("Beta", "gamma"), True, "ignore", True, True, True, True)
+    assert _parsed("--regexp=-x").options.patterns == ("-x",)
+    assert _parsed("--search=-x", "-F").options.fixed
     assert _parsed("--search", "a", "-s").options.case == "sensitive"
     assert _parsed("-e", "a", "-S").options.case == "smart"
     assert _parsed("-e", "a", "-i", "-s").options.case == "sensitive"
