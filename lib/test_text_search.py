@@ -162,8 +162,8 @@ def test_several_repairs_make_one_note_each_and_valid_patterns_make_none():
     """Each repair of a pattern is its own note, in order; a valid or fixed-string pattern has no note."""
     built = text_search.Matcher(text_search.Options(("((a", "b)", "ok")))
     assert built.notes == [
-        _repair_note("((a", "\\((a", "escape_open_paren"),
-        _repair_note("\\((a", "\\(\\(a", "escape_open_paren"),
+        _repair_note("((a", "(\\(a", "escape_open_paren"),
+        _repair_note("(\\(a", "\\(\\(a", "escape_open_paren"),
         _repair_note("b)", "b\\)", "escape_close_paren"),
     ]
     assert text_search.Matcher(text_search.Options(("a(b)", "c.d"))).notes == []
