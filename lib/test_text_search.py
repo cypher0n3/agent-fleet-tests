@@ -170,6 +170,53 @@ def test_several_repairs_make_one_note_each_and_valid_patterns_make_none():
     assert not text_search.Matcher(text_search.Options(("(",), fixed=True)).notes
 
 
+@pytest.mark.parametrize("pattern", ["(?P<N>a", "(?:foo|bar", "(?i:a", "a(?=", "x(?#c", "((?:b"])
+def test_an_unclosed_group_with_a_question_mark_is_refused_not_repaired(pattern):
+    """Escaping the ( would turn the ? into a quantifier and change the meaning, so the pattern is refused."""
+    assert _usage(lambda: text_search.Matcher(text_search.Options((pattern,)))).subject == pattern
+
+
+def test_the_note_names_the_switch_the_caller_used():
+    """The note's switch defaults to --search and is the one the caller passes."""
+    options = text_search.Options(("foo(",))
+    assert text_search.Matcher(options).notes[0]["switch"] == "--search"
+    assert text_search.Matcher(options, switch="-e").notes[0]["switch"] == "-e"
+    parser = argparse.ArgumentParser()
+    text_search.add_arguments(parser)
+    args = parser.parse_args(["-e", "bar("])
+    assert text_search.from_args(args).notes[0]["switch"] == "--search"
+    assert text_search.from_args(args, switch="--query").notes[0]["switch"] == "--query"
+    assert text_search.from_args(args, extra=("foo(",), switch="-e").notes[0]["switch"] == "-e"
+
+
+def test_a_chain_of_repairs_reads_in_order():
+    """Each note's from is the pattern before its step and to is the pattern after it, so each to is the next from."""
+    notes = text_search.Matcher(text_search.Options(("((a)b)c)(", ))).notes
+    assert len(notes) >= 2
+    assert notes[0]["from"] == "((a)b)c)("
+    assert all(first["to"] == second["from"] for first, second in zip(notes, notes[1:]))
+
+
+def test_a_pattern_nested_too_deeply_is_a_usage_error():
+    """A pattern that overflows the regular expression parser is refused and named, not a crash."""
+    pattern = "(" * 480 + "a" + ")" * 480
+    assert _usage(lambda: text_search.Matcher(text_search.Options((pattern,)))).subject == pattern
+
+
+def test_repair_works_with_word_line_leading_flags_and_smart_case():
+    """A repaired pattern still takes -w, -x, a leading inline flag, and smart case."""
+    options = text_search.Options
+    matcher = text_search.Matcher
+    match = text_search.Match
+    assert matcher(options(("foo(",), word=True)).find("foo( b\nfoo(x") == [match(1, 1)]
+    assert matcher(options(("foo(",), line=True)).find("foo(\nfoo(x\na foo(") == [match(1, 1)]
+    assert matcher(options(("(?i)foo(",), line=True, case="sensitive")).find("FOO(\nfoo(x") == [match(1, 1)]
+    assert matcher(options(("(?x)foo(",), word=True)).find("foo( a") == [match(1, 1)]
+    assert matcher(options(("foo(",))).find("FOO(\nfoo(") == [match(1, 1), match(2, 2)]
+    assert matcher(options(("Foo(",))).find("FOO(\nFoo(\nfoo(") == [match(2, 2)]
+    assert matcher(options(("(?i)foo(",))).notes[0]["from"] == "(?i)foo("
+
+
 def test_a_pattern_the_rules_cannot_fix_stays_a_usage_error():
     """A pattern with a defect outside the rules is refused and named, even when another defect is fixable."""
     options = text_search.Options
