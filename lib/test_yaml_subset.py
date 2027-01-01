@@ -5,6 +5,7 @@ Dump and round trip belong to L04. These tests cover `load` only.
 """
 
 import math
+import time
 from pathlib import Path
 
 import pytest
@@ -340,6 +341,15 @@ def test_flow_scans_do_not_copy_the_rest_of_the_line():
     assert flow.flow_quote_end("ab'x'", 2) == 5
     assert len(flow.parse_flow(text, dict, list)) == 5000
     assert _SliceWatch.widest <= 16
+
+
+@pytest.mark.parametrize("tail", ["b", ":b", "\t:b", "x" + " " * 5 + ":b"])
+def test_a_key_search_over_a_long_line_is_linear(tail):
+    """A long run of blanks before text with no key colon is refused quickly, in linear time (R-LIB-050)."""
+    start = time.monotonic()
+    error = _error("a" + " " * 100000 + tail + "\n")
+    assert "expected" in str(error)
+    assert time.monotonic() - start < 2
 
 
 def test_a_long_flow_sequence_loads():
