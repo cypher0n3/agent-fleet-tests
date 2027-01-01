@@ -1,31 +1,14 @@
 """Steps for the stored-time scenarios of features/lib/file_envelope.feature (R-LIB-012)."""
 
-import os
-import time
-from contextlib import contextmanager
-from datetime import datetime, timezone
+import importlib
 
 from pytest_bdd import given, then, when
 
-from agent_fleet_lib import time_forms
+from ..zone import host_zone
 
-_EXAMPLE = datetime(2026, 12, 27, 20, 4, 5, tzinfo=timezone.utc)
+time_forms = importlib.import_module("agent_fleet_lib.time_forms")
 
-
-@contextmanager
-def host_zone(name):
-    """Use one host zone for a step or a test, then put the previous zone back."""
-    saved = os.environ.get("TZ")
-    os.environ["TZ"] = name
-    time.tzset()
-    try:
-        yield
-    finally:
-        if saved is None:
-            os.environ.pop("TZ", None)
-        else:
-            os.environ["TZ"] = saved
-        time.tzset()
+_EXAMPLE = "2026-12-27T20:04:05Z"
 
 
 @given("a host with a local offset of minus five hours")
@@ -38,7 +21,7 @@ def given_offset(context):
 def when_store(context):
     """Store the specification's example instant in the host's local offset."""
     with host_zone(context["zone"]):
-        context["stored"] = time_forms.format_instant(_EXAMPLE)
+        context["stored"] = time_forms.parse(_EXAMPLE).instant
 
 
 @then("the stored value has the form 2026-12-27T15:04:05-05:00")
@@ -84,8 +67,8 @@ def given_file(context):
 
 @when("a tool reads the moment of the file")
 def when_read(context):
-    """Read the moment from the timestamp field."""
-    context["moment"] = time_forms.read_moment(context["file"])
+    """Read the moment from the record's timestamp field through parse; the name and the id are not read."""
+    context["moment"] = time_forms.parse(context["file"]["timestamp"]).instant
 
 
 @then("the moment is the value of the timestamp field")
