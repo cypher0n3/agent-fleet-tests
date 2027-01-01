@@ -1539,3 +1539,126 @@ Feature: Fleet monitor core
     Given a policy prompt that sets text on every wake
     When a wake is rendered
     Then the wake keeps at least one pointer to the captain's "Handling a WAKE"
+
+  @R-MON-047
+  Scenario: The quartermaster changes a seat's model with the harness's model command
+    Given an idle seat whose harness has the model command "/model {model}"
+    When the quartermaster changes the seat's model to "fast"
+    Then the pane receives the one slash command "/model fast" in its own send
+    And the quartermaster reads the pane to confirm the change
+
+  @R-MON-047
+  Scenario: The quartermaster changes a seat's effort with the harness's effort command
+    Given an idle seat whose harness has the effort command "/effort {effort}"
+    When the quartermaster changes the seat's effort to "high"
+    Then the pane receives the one slash command "/effort high" in its own send
+
+  @R-MON-047
+  Scenario: The quartermaster changes model and effort in two sends
+    Given an idle seat whose harness has both commands
+    When the quartermaster changes the seat's model and its effort
+    Then the two commands go in two separate sends
+
+  @R-MON-047
+  Scenario: The quartermaster does not change a working seat
+    Given a working seat
+    When the quartermaster is to change the seat's model
+    Then nothing is sent until the seat is between turns
+
+  @R-MON-048
+  Scenario: A captain's worker workspace ids load as a list
+    Given a policy whose captain lists the worker workspace ids "w1" and "w2"
+    When the policy is validated
+    Then validation passes
+    And the captain's worker workspace ids are "w1" and "w2"
+
+  @R-MON-048
+  Scenario: A single string loads as a list of one and the file is not rewritten
+    Given a policy whose captain sets "worker_workspace_label" to the string "alpha"
+    When the policy is read
+    Then the captain's worker workspace labels are "alpha"
+    And the policy file is unchanged
+
+  @R-MON-048
+  Scenario: A list key is set from a comma-separated value
+    Given a policy with one captain
+    When I set "captains.0.worker_workspace_label" to "alpha,beta"
+    Then the policy holds the list "alpha" and "beta" under that key
+
+  @R-MON-049
+  Scenario: Worker workspaces are every listed id plus every label that resolves
+    Given a captain listing the worker workspace id "w1" and the worker workspace label "beta" that herdr resolves to "w7"
+    When the captain's worker workspaces are read
+    Then they are "w1" and "w7"
+
+  @R-MON-049
+  Scenario: The seat watch maps a new seat to the captain whose worker workspaces hold it
+    Given two captains with worker workspaces "w1" and "w2" and a captain with the worker label "beta" that resolves to "w7"
+    When a new seat appears in "w7"
+    Then the seat is mapped to the captain with the label "beta"
+
+  @R-MON-049
+  Scenario: The hang watch assigns a seat in any worker workspace to its captain
+    Given a captain with the worker workspaces "w1" and "w7"
+    When a seat in "w7" stalls
+    Then the stall is reported in that captain's wake
+
+  @R-MON-050
+  Scenario: A worker workspace claimed by two captains is an error for those captains only
+    Given captains "one", "two", and "three" where "one" and "two" both list the worker workspace "w1"
+    When the daemon runs a tick
+    Then "one" and "two" each get an error decision naming both
+    And "three" is woken as usual
+    And the seat watch keeps its lease
+
+  @R-MON-050
+  Scenario: A conflicted captain skips its no-idle and missing-captain checks
+    Given captains "one" and "two" that both list the worker workspace "w1"
+    When the daemon runs a tick
+    Then neither captain gets a no-idle check or a missing-captain check
+
+  @R-MON-050
+  Scenario: A captain name found in two of its workspaces stops only that captain's tick
+    Given a captain "one" whose name is found in two of its listed workspaces and a healthy captain "two"
+    When the daemon runs a tick
+    Then "one" gets an error decision naming both workspaces
+    And "two" is woken as usual
+
+  @R-MON-051
+  Scenario: A captain workspace label that no herdr workspace carries is skipped with a note
+    Given a captain listing the labels "alpha" and "gone" and only a herdr workspace labeled "alpha"
+    When the daemon runs a tick
+    Then the wake carries a warning naming "gone"
+    And the captain is looked up in "alpha"
+
+  @R-MON-051
+  Scenario: A worker label that no herdr workspace carries is skipped with a note
+    Given a captain listing the worker labels "beta" and "gone" and only a herdr workspace labeled "beta"
+    When the daemon runs a tick
+    Then the wake carries a warning naming "gone"
+    And the workers of "beta" are still watched
+
+  @R-MON-052
+  Scenario: An unreadable workspace list is a visible note, never a silent undercount
+    Given a captain with a worker label and a herdr whose workspace list cannot be read
+    When the backend usage view is read
+    Then the view notes that the workspace list could not be read
+    And the view does not report a lower count without saying so
+
+  @R-MON-052
+  Scenario: A seat-start chooser with no warning channel refuses on an unreadable list
+    Given a captain with a worker label, a backend with an allocation for the fleet, and an unreadable workspace list
+    When a seat start is checked with no warning channel
+    Then the start is refused
+
+  @R-MON-052
+  Scenario: The no-idle check is skipped with a note while the list is unreadable
+    Given a captain with a worker label and a herdr whose workspace list cannot be read
+    When the daemon runs a tick
+    Then the captain's no-idle check is skipped with a note
+
+  @R-MON-053
+  Scenario: The seat watch reconciles when its workspace map changes
+    Given a running seat watch and a live seat that its captain does not yet list
+    When a worker label starts to resolve to the seat's workspace
+    Then the seat watch watches that seat

@@ -1066,3 +1066,22 @@ Feature: Fleet, mail, kickoff, search, and setup
     Given a fleet work root after a full kickoff
     When I look for a status file or roster file
     Then none exists
+
+  @R-FLEET-012
+  Scenario: The fleet rename counts agents in every listed and worker workspace
+    Given a stopped fleet with a live agent in a worker workspace that a captain names only by label
+    When I run fleet rename with a new name
+    Then the rename is refused because a running agent was found
+    And nothing is changed
+
+  @R-FLEET-012
+  Scenario: The fleet rename refuses when the workspace list cannot be read
+    Given a fleet whose captain names a worker workspace by label and a herdr whose workspace list cannot be read
+    When I run fleet rename with a new name
+    Then the rename is refused and nothing is changed
+
+  @R-FLEET-012
+  Scenario: The fleet rename refuses when two captains claim one workspace
+    Given a fleet whose two captains claim the same worker workspace
+    When I run fleet rename with a new name
+    Then the rename is refused and nothing is changed

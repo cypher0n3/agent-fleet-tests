@@ -493,3 +493,78 @@ Feature: Safe send queue, header, saved messages, and outcomes
     Given an empty target
     When I send "hello" to the target with the json switch
     Then the output is the same one JSON line as without the switch
+
+  @R-SEND-024
+  Scenario: A slash command is sent on its own
+    Given an empty target
+    When I send the one slash command "/model fast" to the target with no header
+    Then the pane receives exactly "/model fast"
+
+  @R-SEND-024
+  Scenario: Two slash commands are two sends
+    Given an empty target
+    When I send the two lines "/model fast" and "/effort high" as one no-header message
+    Then the message is sent with the standard header instead
+    And the result holds a "normalized" note
+
+  @R-SEND-025
+  Scenario: A bare name goes to the one listed seat and names each seat passed over
+    Given a fleet listing the workspace "alpha" and a seat "scout" in "alpha" and seats "scout" in the unlisted workspaces "beta" and "gamma"
+    When I send "hello" to "scout"
+    Then the message goes to the seat in "alpha"
+    And the result holds one "passed_over" note for each seat in "beta" and "gamma"
+
+  @R-SEND-025
+  Scenario: A namesake in another letter case is passed over too
+    Given a fleet listing the workspace "alpha" and a seat "scout" in "alpha" and a seat "Scout" in the unlisted workspace "beta"
+    When I send "hello" to "scout"
+    Then the message goes to the seat in "alpha"
+    And the result holds a "passed_over" note for the seat in "beta"
+
+  @R-SEND-025
+  Scenario: A name is found among the seats of every listed workspace
+    Given a fleet listing the workspaces "alpha" and "beta" and a seat "scribe" in "beta"
+    When I send "hello" to "scribe"
+    Then the message goes to the seat in "beta"
+
+  @R-SEND-026
+  Scenario: A name on seats in two listed workspaces is a usage error
+    Given a fleet listing the workspaces "alpha" and "beta" and seats "scout" in both
+    When I send "hello" to "scout"
+    Then the send is refused with the reason "duplicate_seat"
+    And the exit code is 2
+    And the error names "alpha" and "beta"
+    And nothing is typed into any pane
+
+  @R-SEND-026
+  Scenario: The refusal holds for a name@fleet target
+    Given a fleet "demo" listing the workspaces "alpha" and "beta" and seats "scout" in both
+    When I send "hello" to "scout@demo"
+    Then the send is refused with the reason "duplicate_seat"
+    And the exit code is 2
+
+  @R-SEND-026
+  Scenario: The refusal holds for an ephemeral name
+    Given a fleet listing the workspaces "alpha" and "beta" and seats "codex-u12" in both
+    When I send "hello" to "codex-u12"
+    Then the send is refused with the reason "duplicate_seat"
+
+  @R-SEND-026
+  Scenario: Two seats with the name in one listed workspace are a usage error
+    Given a fleet listing the workspace "alpha" and two seats "scout" in it
+    When I send "hello" to "scout"
+    Then the send is refused with the reason "duplicate_seat"
+    And the error names "alpha"
+
+  @R-SEND-026
+  Scenario: The duplicate check runs before the configured-home shortcut
+    Given a fleet listing the workspaces "alpha" and "beta", seats "scout" in both, and a home for "scout"
+    When I send "hello" to "scout"
+    Then the send is refused with the reason "duplicate_seat"
+
+  @R-SEND-027
+  Scenario: A bare lane name is refused before any herdr call
+    Given a lane "+crew" with peers and a fake herdr that records its calls
+    When I send "hello" to "crew"
+    Then the send is refused as a lane address
+    And the fake herdr received no call

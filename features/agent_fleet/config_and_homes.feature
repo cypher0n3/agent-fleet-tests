@@ -647,3 +647,77 @@ Feature: Fleet configuration and agent homes
     When the configuration is validated
     Then validation fails
     And the error names the key "root"
+
+  @R-CFG-034
+  Scenario: A fleet configuration lists several workspace labels
+    Given a fleet configuration with "workspaces" holding the labels "alpha" and "beta"
+    When the configuration is validated
+    Then validation passes
+    And the fleet's workspaces are "alpha" and "beta"
+
+  @R-CFG-034
+  Scenario: A single workspace label loads as a list of one
+    Given a fleet configuration with "workspaces" set to the label "alpha"
+    When the configuration is validated
+    Then validation passes
+    And the fleet's workspaces are "alpha"
+
+  @R-CFG-034
+  Scenario: A fleet that lists no workspace uses the workspace labeled with its name
+    Given a fleet named "demo" whose configuration has no "workspaces" key
+    When the fleet's workspaces are read
+    Then the fleet's workspaces are "demo"
+
+  @R-CFG-034
+  Scenario: A label repeated in another letter case counts once
+    Given a fleet configuration with "workspaces" holding the labels "Alpha" and "alpha"
+    When the fleet's workspaces are read
+    Then the fleet has one workspace label
+
+  @R-CFG-035
+  Scenario: Setup registers detected agents from every listed workspace
+    Given a fleet listing the workspaces "alpha" and "beta" and a live agent "scout" in "alpha" and "scribe" in "beta"
+    When the setup check runs
+    Then "scout" and "scribe" are both detected for the fleet
+
+  @R-CFG-035
+  Scenario: The agent check finds a seat by name across the listed workspaces
+    Given a fleet listing the workspaces "alpha" and "beta" and a live agent "scribe" in "beta"
+    When the agent check looks up "scribe"
+    Then the seat in "beta" is found
+
+  @R-CFG-036
+  Scenario: A label of an explicit list that no herdr workspace carries is skipped with a note
+    Given a fleet listing the workspaces "alpha" and "gone" and only a herdr workspace labeled "alpha"
+    When the setup check runs
+    Then a note says the herdr workspace "gone" was not found
+    And the agents of "alpha" are still registered
+
+  @R-CFG-036
+  Scenario: The default label stays silent when no herdr workspace carries it
+    Given a fleet named "demo" with no "workspaces" key and no herdr workspace labeled "demo"
+    When the setup check runs
+    Then no agent is registered
+    And no workspace note is given
+
+  @R-CFG-036
+  Scenario: An unresolved label is never replaced by a guess from live agents
+    Given a fleet listing only the workspace "gone" and live agents in other workspaces
+    When the setup check runs
+    Then no agent is registered
+
+  @R-CFG-037
+  Scenario: A detected name found in two listed workspaces is a usage error
+    Given a fleet listing the workspaces "alpha" and "beta" and a live agent "scout" in both
+    When the setup check runs
+    Then the command exits with code 2
+    And the error names "alpha" and "beta"
+    And nothing is written
+
+  @R-CFG-037
+  Scenario: An ephemeral name found in two listed workspaces is a usage error
+    Given a fleet listing the workspaces "alpha" and "beta" and a live codex agent "codex-u12" in both
+    When the agent check runs
+    Then the command exits with code 2
+    And the error names "alpha" and "beta"
+    And nothing is written

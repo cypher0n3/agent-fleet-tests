@@ -1241,3 +1241,31 @@ Feature: Task management
     Given a board with one task
     When I add a task with no directed switches
     Then the task holds no directed_by
+
+  @R-TASK-024
+  Scenario: An id given with add is cut after its fifth word and the cut is reported
+    Given an empty board
+    When I add a task with --id one-two-three-four-five-six-seven
+    Then the new task id is one-two-three-four-five
+    And the result holds a normalized note from "one-two-three-four-five-six-seven" to "one-two-three-four-five"
+
+  @R-TASK-024
+  Scenario: An id of five words or fewer is kept as given with no note
+    Given an empty board
+    When I add a task with --id one_two.three
+    Then the new task id is one_two.three
+    And the result holds no note
+
+  @R-TASK-024
+  Scenario: An id given with update --new-id is cut after its fifth word
+    Given a board with the task T-01
+    When I run update T-01 with --new-id one-two-three-four-five-six-seven
+    Then the task id is one-two-three-four-five
+    And the result holds a normalized note
+
+  @R-TASK-024
+  Scenario: The cut is not an error
+    Given an empty board
+    When I add a task with --id one-two-three-four-five-six-seven
+    Then the command succeeds
+    And nothing is refused

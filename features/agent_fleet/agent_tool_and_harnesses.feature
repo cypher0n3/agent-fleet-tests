@@ -780,3 +780,37 @@ Feature: Agent tool and harness definitions
     Given a goal record whose probe is an argument list
     When the setup check runs the probe
     Then the probe is started directly from the argument list
+
+  @R-CFG-033
+  Scenario: A harness definition holds a model command and an effort command
+    Given a harness definition with "model_command" "/model {model}" and "effort_command" "/effort {effort}"
+    When the harness definitions are validated
+    Then validation passes
+
+  @R-CFG-033
+  Scenario: A model command without a leading slash is refused
+    Given a harness definition with "model_command" "model {model}"
+    When the harness definitions are validated
+    Then validation fails
+    And the error names the harness and the key "model_command"
+
+  @R-CFG-033
+  Scenario: A model command without its placeholder is refused
+    Given a harness definition with "model_command" "/model"
+    When the harness definitions are validated
+    Then validation fails
+    And the error names the harness and the key "model_command"
+
+  @R-CFG-033
+  Scenario: An effort command without its placeholder is refused
+    Given a harness definition with "effort_command" "/effort {model}"
+    When the harness definitions are validated
+    Then validation fails
+    And the error names the harness and the key "effort_command"
+
+  @R-CFG-033
+  Scenario: The shipped pi and grok definitions hold both commands
+    Given the shipped harness definitions
+    When the "pi" and "grok" definitions are read
+    Then the "pi" definition holds "/model {model}" and "/thinking {effort}"
+    And the "grok" definition holds "/model {model}" and "/effort {effort}"
