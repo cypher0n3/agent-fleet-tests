@@ -34,9 +34,9 @@ def test_fixture_with_broken_postcondition_fails_the_recipe():
     assert str(FIXTURE) in outcome.stdout
 
 
-def test_recipe_without_a_path_checks_every_shipped_scripts_folder():
-    """R-LIB-071: with no PATH the recipe checks every shipped scripts folder, not nothing."""
-    shown = subprocess.run(["just", "--show", "check-crosshair"], cwd=ROOT, capture_output=True, text=True,
+def test_full_library_recipe_checks_every_shipped_scripts_folder():
+    """R-LIB-071: the full-library recipe checks every shipped scripts folder, not nothing."""
+    shown = subprocess.run(["just", "--show", "check-crosshair-all"], cwd=ROOT, capture_output=True, text=True,
                            check=True, timeout=30).stdout
     assert "*/SKILL.md" in shown and "/scripts" in shown
     assert "exit 0" not in shown
