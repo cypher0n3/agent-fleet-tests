@@ -18,7 +18,7 @@ SOUND = '''def double(number: int) -> int:
 '''
 
 
-def _run(path):
+def run_recipe(path):
     """Run `just check-crosshair` on `path` from the repository root."""
     return subprocess.run(["just", "check-crosshair", str(path)], cwd=ROOT, capture_output=True, text=True,
                           check=False, timeout=180)
@@ -38,7 +38,7 @@ def _broken_contract():
 def _run_the_check(source, tmp_path):
     path = tmp_path / "sample.py"
     path.write_text(source, encoding="utf-8")
-    return _run(path)
+    return run_recipe(path)
 
 
 @then("the check fails and shows a breaking input")
