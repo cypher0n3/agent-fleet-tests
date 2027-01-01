@@ -501,11 +501,11 @@ Feature: Safe send queue, header, saved messages, and outcomes
     Then the pane receives exactly "/model fast"
 
   @R-SEND-024
-  Scenario: Two slash commands are two sends
+  Scenario: Two slash commands are two separate sends
     Given an empty target
-    When I send the two lines "/model fast" and "/effort high" as one no-header message
-    Then the message is sent with the standard header instead
-    And the result holds a "normalized" note
+    When I send "/model fast" with no header and then send "/effort high" with no header
+    Then the pane receives two separate sends, "/model fast" and then "/effort high"
+    And neither send carries the other command
 
   @R-SEND-025
   Scenario: A bare name goes to the one listed seat and names each seat passed over

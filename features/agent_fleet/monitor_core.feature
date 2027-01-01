@@ -1662,3 +1662,23 @@ Feature: Fleet monitor core
     Given a running seat watch and a live seat that its captain does not yet list
     When a worker label starts to resolve to the seat's workspace
     Then the seat watch watches that seat
+
+  @R-MON-048
+  Scenario: A value repeated within one list key is refused on set
+    Given a policy with one captain
+    When I set "captains.0.worker_workspace_id" to "w1,w1"
+    Then the command fails and names the repeated value
+    And the policy is unchanged
+
+  @R-MON-049
+  Scenario: A captain found in none of its listed workspaces is missing and names every workspace
+    Given a captain listing the workspaces "alpha" and "beta" with no seat of its name in either
+    When the daemon runs a tick
+    Then the captain is missing
+    And the "captain_missing" detail names "alpha" and "beta"
+
+  @R-MON-049
+  Scenario: A pending sweep ends when the captain is listed in any resolved workspace
+    Given a pending saved message for a captain listing the workspaces "alpha" and "beta" and the captain listed only in "beta"
+    When the daemon sweeps pending messages
+    Then the sweep ends and the saved message is dropped
