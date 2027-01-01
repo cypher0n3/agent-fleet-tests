@@ -3,6 +3,7 @@
 The scenarios of features/lib/repair_yaml_locks.feature that carry R-LIB-051 run through the steps of steps/l05.py.
 """
 
+import copy
 import importlib
 import time
 
@@ -367,3 +368,22 @@ def test_a_malformed_keyword_value_raises_schema_error(schema):
         validator().iter_errors({"a": 1}, schema)
     with pytest.raises(validator().SchemaError):
         validator().iter_errors("text", schema)
+
+
+def test_repair_returns_a_copy_and_leaves_the_input_unchanged():
+    """The caller's document is never mutated; every changed value is an enum member."""
+    lite = validator()
+    schema = {"type": "object", "properties": {
+        "status": {"enum": ["pending", "done"]},
+        "tags": {"type": "array", "items": {"enum": ["a", "b"]}},
+        "extra": {"additionalProperties": {"enum": ["x"]}}}}
+    document = {"status": "Pending", "tags": ["A", "b"], "extra": {"k": "X"}}
+    before = copy.deepcopy(document)
+    fixed = lite.repair(document, schema)
+    assert document == before
+    assert fixed is not document
+    assert fixed == {"status": "pending", "tags": ["a", "b"], "extra": {"k": "x"}}
+    assert fixed["tags"] is not document["tags"]
+    untouched = lite.repair(["x"], {"items": {}})
+    assert untouched == ["x"]
+    assert lite.repair("Pending", {"enum": ["pending"]}) == "pending"
