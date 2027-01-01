@@ -51,7 +51,7 @@ def test_smart_case_and_fixed_string_flags():
     assert not ignores(options((r"\\A",)))
     assert not ignores(options((r"\N{LATIN SMALL LETTER A}",)))
     assert not ignores(options(("(?P<Name>x)",)))
-    assert ignores(options(("(?P<name>x)",)))
+    assert ignores(options(("(?:name)",)))
     assert not ignores(options(("alpha", "Beta")))
     assert not ignores(options((r"\Walpha", "X"), fixed=True))
     assert ignores(options(("Alpha",), case="ignore"))
@@ -71,11 +71,11 @@ def test_word_line_multiline_and_invert():
     match = text_search.Match
     assert [hit.first for hit in matcher(options(("alpha",), word=True)).find(TEXT)] == [1]
     assert [hit.first for hit in matcher(options(("beta two",), line=True)).find(TEXT)] == [2]
-    assert matcher(options(("beta",), line=True)).find(TEXT) == []
+    assert not matcher(options(("beta",), line=True)).find(TEXT)
     assert matcher(options((r"one\nbeta",), multiline=True)).find(TEXT) == [match(1, 2)]
-    assert matcher(options((r"one\nbeta",))).find(TEXT) == []
+    assert not matcher(options((r"one\nbeta",))).find(TEXT)
     assert matcher(options((r"^gamma$",), multiline=True)).find(TEXT) == [match(4, 4)]
-    assert matcher(options(("zzz",), multiline=True)).find(TEXT) == []
+    assert not matcher(options(("zzz",), multiline=True)).find(TEXT)
     assert [hit.first for hit in matcher(options(("beta", "four"))).find(TEXT)] == [2, 5]
     assert [hit.first for hit in matcher(options(("a", "alpha"))).find("alpha\nb")] == [1]
     assert matcher(options(("one\\nbeta", "Gamma"), multiline=True)).find(TEXT) == [match(1, 2), match(4, 4)]

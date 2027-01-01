@@ -493,7 +493,7 @@ Feature: Work log
   @R-WL-008
   Scenario: A search follows smart case
     Given two texts, "Deploy" and "deploy"
-    When I search the texts for "deploy" and then for "Deploy"
+    When I run one search for "deploy" and another for "Deploy"
     Then the lowercase search finds both texts
     And the capitalised search finds only the capitalised text
 

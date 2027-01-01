@@ -37,7 +37,7 @@ def when_search_for(context, pattern):
         context["error"] = error
 
 
-@when('I search the texts for "deploy" and then for "Deploy"')
+@when('I run one search for "deploy" and another for "Deploy"')
 def when_search_both_cases(context):
     """Search once with a lowercase pattern and once with a capital."""
     context["lower"] = _found(context, "deploy")
