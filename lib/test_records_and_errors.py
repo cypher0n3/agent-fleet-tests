@@ -52,14 +52,19 @@ def test_record_keeps_only_the_fields_that_apply():
     """Subject, candidates, and remedies appear only when the error has them."""
     bare = errors.FleetError("session_pending")
     assert list(bare.record()) == ["code", "message", "retryable"]
+    assert list(errors.FleetError("session_pending", subject="s").record()) == [
+        "code", "message", "subject", "retryable"]
     full = errors.FleetError(
         "session_pending", subject="seat", candidates=["a", "b"],
         remedies=[errors.remedy("retry", ["run"], {"skill": "agent-fleet"})])
-    assert list(full.record()) == ["code", "message", "retryable", "subject", "candidates", "remedies"]
+    assert list(full.record()) == ["code", "message", "subject", "candidates", "remedies", "retryable"]
     assert full.record()["candidates"] == ["a", "b"]
     assert full.record()["remedies"][0]["skill"] == "agent-fleet"
     assert list(errors.FleetError("session_pending", candidates=[]).record()) == [
-        "code", "message", "retryable", "candidates"]
+        "code", "message", "candidates", "retryable"]
+    for bad in ({"subject": ""}, {"candidates": [""]}, {"candidates": [1]}, {"candidates": ["a", None]}):
+        with pytest.raises(ValueError):
+            errors.FleetError("session_pending", **bad)
     with pytest.raises(ValueError):
         errors.FleetError("session_pending", remedies="retry")
     with pytest.raises(ValueError):
@@ -109,10 +114,13 @@ def _row(table, code):
 def test_validate_accepts_the_shipped_table_and_refuses_a_broken_one():
     """Every shipped row matches the spec pins, and each broken table is refused."""
     assert set(errors.validate(errors.TABLE)) == set(errors.BY_CODE)
-    for code, (exit_code, retryable) in errors.PINNED.items():
-        row = errors.BY_CODE[code]
-        assert (row["exit"], row["retryable"]) == (exit_code, retryable)
-        assert row["message"].endswith(".") and row["message"].count(".") == 1
+    for row in errors.BY_CODE.values():
+        assert errors.one_sentence(row["message"])
+        assert "condition was reported" not in row["message"]
+    assert (errors.BY_CODE["unsupported_file"]["exit"], errors.BY_CODE["unsupported_file"]["retryable"]) == (1, False)
+    for code, exit_code in (("file_invalid", 16), ("lib_missing", 13), ("tool_failed", 1), ("old_format", 11),
+                            ("force_required", 17), ("lock_timeout", 12), ("identity_invalid", 2)):
+        assert errors.BY_CODE[code]["exit"] == exit_code
     defects = {
         "not a table": lambda table: table.pop("codes"),
         "missing field": lambda table: _row(table, "usage").pop("message"),
@@ -131,7 +139,15 @@ def test_validate_accepts_the_shipped_table_and_refuses_a_broken_one():
         "text exit": lambda table: _row(table, "usage").update(exit="2"),
         "text retryable": lambda table: _row(table, "usage").update(retryable="yes"),
         "missing member": lambda table: table["codes"].remove(_row(table, "session_pending")),
-        "wrong exit": lambda table: _row(table, "session_pending").update(exit=1),
+        "wrong exit": lambda table: _row(table, "needs_trust").update(exit=1),
+        "exit table names another exit": lambda table: _row(table, "file_invalid").update(exit=2),
+        "exit table names lock": lambda table: _row(table, "lock_timeout").update(exit=10),
+        "unsupported file is exit 16": lambda table: _row(table, "unsupported_file").update(exit=16),
+        "unsupported file retryable": lambda table: _row(table, "unsupported_file").update(retryable=True),
+        "unknown switch not retryable": lambda table: _row(table, "unknown_switch").update(retryable=False),
+        "caller unnamed exit": lambda table: _row(table, "caller_unnamed").update(exit=10),
+        "write failed exit": lambda table: _row(table, "write_failed").update(exit=2),
+        "dotted name alone": lambda table: _row(table, "usage").update(message="See a.b. Then go."),
         "permanent made retryable": lambda table: _row(table, "old_format").update(retryable=True),
     }
     for change in defects.values():
@@ -143,15 +159,36 @@ def test_validate_accepts_the_shipped_table_and_refuses_a_broken_one():
         errors.validate("nope")
 
 
+def test_the_table_holds_the_codes_other_specs_name():
+    """Codes that other specifications name are in the table with the exit those lines state."""
+    expected = {
+        "caller_unnamed": 2, "card_missing": 1, "invalid_file": 1, "parse_error": 1, "read_error": 1,
+        "write_failed": 1, "repair_failed": 1, "unsupported_file": 1}
+    for code, exit_code in expected.items():
+        assert errors.BY_CODE[code]["exit"] == exit_code, code
+    assert errors.BY_CODE["caller_unnamed"]["retryable"] is True
+
+
+def test_one_sentence_allows_dots_inside_a_sentence():
+    """A dotted file name or a decimal is not a sentence end; a line break or a second sentence is."""
+    for text in ("The file config.yaml fails an integrity check.", "The value is 1.5 units.",
+                 "Run agent-fleet-lib.py now."):
+        assert errors.one_sentence(text), text
+    for text in ("", ".", "No period", "Two. Sentences.", "Line\nbreak.", "Line\rbreak.", "Why?", "Stop!",
+                 "First sentence. second", 5, None, "Ends twice..", "Ends. "):
+        assert not errors.one_sentence(text), text
+
+
 def test_note_records_what_the_tool_changed():
     """A note holds its code and only the switch, file, change, or repair step that applies (R-LIB-021)."""
     assert records.note("defaulted", switch="--limit", old=None, new=20) == {
-        "code": "defaulted", "switch": "--limit", "from": None, "to": 20}
+        "code": "defaulted", "switch": "--limit", "to": 20}
     assert records.note("created", path="/board") == {"code": "created", "file": "/board"}
     assert records.note("repaired", switch="--kind", old="Task", new="task", step="case_fold") == {
         "code": "repaired", "step": "case_fold", "switch": "--kind", "from": "Task", "to": "task"}
-    assert records.note("dropped", old=1, new=None) == {"code": "dropped", "from": 1, "to": None}
-    assert "from" not in records.note("ignored")
+    assert records.note("dropped", old=1, new=None) == {"code": "dropped", "from": 1}
+    assert records.note("dropped", old=0, new=False) == {"code": "dropped", "from": 0, "to": False}
+    assert "from" not in records.note("ignored") and "to" not in records.note("ignored")
     with pytest.raises(ValueError):
         records.note("whatever")
     with pytest.raises(ValueError):
@@ -261,6 +298,20 @@ def test_service_log_line_is_one_flow_mapping():
         records.service_log_line("seat-watch", "error", events, {"note": 1.5})
     with pytest.raises(ValueError):
         records.service_log_line("seat-watch", "error", events, message=1)
+    for name in ("component", "event", "message"):
+        with pytest.raises(ValueError):
+            records.service_log_line("seat-watch", "error", events, {name: "x"})
+    for splitter in ("\r", "\u2028", "\u2029", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\n"):
+        text = f"a{splitter}b"
+        assert len(text.splitlines()) == 2
+        with pytest.raises(ValueError):
+            records.service_log_line("seat-watch", "error", events, {"note": text})
+        with pytest.raises(ValueError):
+            records.service_log_line("seat-watch", "error", events, message=text)
+        with pytest.raises(ValueError):
+            records.service_log_line(text, "error", events)
+    line = records.service_log_line("seat-watch", "error", events, {"note": "tab\there"})
+    assert len(line.splitlines()) == 1
 
 
 def test_check_document_holds_findings_inside_the_document():
