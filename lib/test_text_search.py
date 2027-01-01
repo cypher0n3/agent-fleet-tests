@@ -135,8 +135,8 @@ def test_each_pattern_is_searched_on_its_own():
     """A flag group in one pattern does not reach another, and a line matches when any pattern matches."""
     options = text_search.Options
     matcher = text_search.Matcher
-    assert matcher(options(("(?s)a", "b.c"))).find("xa\nb\nc") == [text_search.Match(1, 1)]
-    assert matcher(options(("a|", "Z"), case="sensitive")).find("b") == [text_search.Match(1, 1)]
+    assert matcher(options(("(?i)a", "b"), case="sensitive")).find("A\nB\nb") == [
+        text_search.Match(1, 1), text_search.Match(3, 3)]
 
 
 def test_switches_build_the_matcher_and_the_last_case_flag_wins():
