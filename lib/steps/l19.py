@@ -5,7 +5,7 @@ Each step runs the shared text search in process over a set of texts the scenari
 
 from pytest_bdd import given, parsers, then, when
 
-from agent_fleet_lib import text_search
+from agent_fleet_lib import records, text_search
 from agent_fleet_lib.errors import FleetError
 
 
@@ -73,10 +73,31 @@ def then_search_fails(context):
     """The search raised a usage error, and the error names the pattern."""
     assert isinstance(context["error"], FleetError)
     assert context["error"].code == "usage"
-    assert context["error"].subject == "("
+    assert context["error"].subject == "a{2,1}"
 
 
 @then("both texts are found")
 def then_both_found(context):
     """Each text matches one of the patterns."""
     assert context["found"] == list(context["texts"])
+
+
+@when('I search the texts for the broken pattern "foo("')
+def when_search_broken(context):
+    """Search with a pattern that holds an unmatched parenthesis."""
+    matcher = text_search.Matcher(text_search.Options(("foo(",)))
+    context["found"] = [text for text in context["texts"] if matcher.accepts(text)]
+    context["notes"] = matcher.notes
+
+
+@then("the text that holds the pattern as written is found")
+def then_broken_found(context):
+    """The unmatched parenthesis was read as text."""
+    assert context["found"] == ["call foo(x)"]
+
+
+@then("the results note how the pattern was read")
+def then_note_read(context):
+    """One note names the pattern, its repaired form, and the rule."""
+    assert context["notes"] == [records.note("repaired", switch="--search", old="foo(", new="foo\\(",
+                                              step="escape_open_paren")]

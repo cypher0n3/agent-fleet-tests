@@ -500,8 +500,15 @@ Feature: Work log
   @R-WL-008
   Scenario: An invalid search pattern is a usage error
     Given two texts, "one" and "two"
-    When I search the texts for "("
+    When I search the texts for "a{2,1}"
     Then the search fails with a usage error naming the pattern
+
+  @R-WL-008
+  Scenario: A broken search pattern is repaired and the repair is noted
+    Given two texts, "call foo(x)" and "call bar"
+    When I search the texts for the broken pattern "foo("
+    Then the text that holds the pattern as written is found
+    And the results note how the pattern was read
 
   @R-WL-008
   Scenario: Several patterns find a text when any one of them matches

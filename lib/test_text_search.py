@@ -9,7 +9,7 @@ import argparse
 import pytest
 from pytest_bdd import scenario
 
-from agent_fleet_lib import text_search
+from agent_fleet_lib import records, text_search
 from agent_fleet_lib.errors import FleetError
 
 FEATURE = "work_log/work_log.feature"
@@ -29,6 +29,11 @@ def test_a_search_follows_smart_case():
 
 @scenario(FEATURE, "An invalid search pattern is a usage error")
 def test_an_invalid_search_pattern_is_a_usage_error():
+    """Bind the scenario to its steps."""
+
+
+@scenario(FEATURE, "A broken search pattern is repaired and the repair is noted")
+def test_a_broken_search_pattern_is_repaired_and_noted():
     """Bind the scenario to its steps."""
 
 
@@ -112,13 +117,65 @@ def _usage(build):
 
 
 def test_invalid_pattern_is_named():
-    """No pattern, an unknown case mode, or a pattern re rejects is a usage error, and it names the pattern."""
+    """No pattern, an unknown case mode, or a pattern the repair rules cannot fix is a usage error naming it."""
     options = text_search.Options
     matcher = text_search.Matcher
     _usage(lambda: matcher(options(())))
-    assert _usage(lambda: matcher(options(("(",)))).subject == "("
-    assert _usage(lambda: matcher(options(("ok", "[")))).subject == "["
+    assert _usage(lambda: matcher(options(("a{2,1}",)))).subject == "a{2,1}"
+    assert _usage(lambda: matcher(options(("ok", "(?i")))).subject == "(?i"
     assert _usage(lambda: matcher(options(("a",), case="loud"))).subject == "loud"
+
+
+REPAIRS = (
+    ("foo(", "foo\\(", "escape_open_paren"),
+    ("a)b", "a\\)b", "escape_close_paren"),
+    ("[abc", "\\[abc", "escape_open_bracket"),
+    ("ab\\", "ab\\\\", "escape_backslash"),
+    ("x\\\\\\", "x\\\\\\\\", "escape_backslash"),
+    ("*foo", "\\*foo", "escape_quantifier"),
+    ("a**", "a*\\*", "escape_quantifier"),
+)
+
+
+def _repair_note(old, new, step):
+    """Return the note a repair of old into new by the rule step makes."""
+    return records.note("repaired", switch="--search", old=old, new=new, step=step)
+
+
+@pytest.mark.parametrize(("pattern", "repaired", "step"), REPAIRS)
+def test_each_repair_rule_escapes_only_the_broken_part(pattern, repaired, step):
+    """A pattern that will not compile is read with the broken part as text, and one note says what changed."""
+    built = text_search.Matcher(text_search.Options((pattern,)))
+    assert built.notes == [_repair_note(pattern, repaired, step)]
+
+
+def test_repairs_keep_the_rest_of_the_pattern_and_the_search_works():
+    """The repaired pattern matches the text the broken part stood for, and keeps the working parts."""
+    matcher = text_search.Matcher
+    options = text_search.Options
+    assert matcher(options(("f(o+",))).find("foo\nf(oo\nf(x") == [text_search.Match(2, 2)]
+    assert matcher(options(("[ab",))).find("x[ab\nab") == [text_search.Match(1, 1)]
+    assert matcher(options(("a)",))).find("a)\na") == [text_search.Match(1, 1)]
+
+
+def test_several_repairs_make_one_note_each_and_valid_patterns_make_none():
+    """Each repair of a pattern is its own note, in order; a valid or fixed-string pattern has no note."""
+    built = text_search.Matcher(text_search.Options(("((a", "b)", "ok")))
+    assert built.notes == [
+        _repair_note("((a", "\\((a", "escape_open_paren"),
+        _repair_note("\\((a", "\\(\\(a", "escape_open_paren"),
+        _repair_note("b)", "b\\)", "escape_close_paren"),
+    ]
+    assert text_search.Matcher(text_search.Options(("a(b)", "c.d"))).notes == []
+    assert text_search.Matcher(text_search.Options(("(",), fixed=True)).notes == []
+
+
+def test_a_pattern_the_rules_cannot_fix_stays_a_usage_error():
+    """A pattern with a defect outside the rules is refused and named, even when another defect is fixable."""
+    options = text_search.Options
+    assert _usage(lambda: text_search.Matcher(options(("a{2,1}",)))).subject == "a{2,1}"
+    assert _usage(lambda: text_search.Matcher(options(("(a{2,1}",)))).subject == "(a{2,1}"
+    assert _usage(lambda: text_search.Matcher(options(("(?P<1>a)",)))).subject == "(?P<1>a)"
 
 
 def test_patterns_are_bounded():
@@ -173,5 +230,6 @@ def test_switches_build_the_matcher_and_the_last_case_flag_wins():
     assert text_search.from_args(parser.parse_args(["-e", "a"]), extra=("first",)).options.patterns == ("first", "a")
     assert text_search.from_args(parser.parse_args([]), extra=("only",)).options.patterns == ("only",)
     assert text_search.from_args(parser.parse_args([])) is None
-    _usage(lambda: _parsed("-e", "("))
+    assert _parsed("-e", "(").options.patterns == ("(",)
+    _usage(lambda: _parsed("-e", "a{2,1}"))
     assert _parsed("-e", "beta two", "-w", "-x").find(TEXT) == [text_search.Match(2, 2)]
