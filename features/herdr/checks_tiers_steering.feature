@@ -370,3 +370,10 @@ Feature: Safe send checks, tiers, post-send check, and steering
     When I send a text that holds the bytes ESC[201~ in its middle
     Then the pasted text holds no ESC[201~ before the closing mark
     And the report carries a normalized note "paste_end_mark_removed"
+
+  @R-SEND-031
+  Scenario: A nested end-of-paste mark is removed until none is left
+    Given an idle target of the kind "xorc" with an empty box
+    When I send a text that holds ESC[20 then ESC[201~ then 1~ in its middle
+    Then the pasted text holds no ESC[201~ before the closing mark
+    And the report carries a normalized note "paste_end_mark_removed" with the total count removed

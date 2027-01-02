@@ -593,3 +593,10 @@ Feature: Safe send queue, header, saved messages, and outcomes
     When I send "hello" to the target
     Then no Enter is pressed
     And the outcome is "not_sent" with the reason "readback_mismatch"
+
+  @R-SEND-011
+  Scenario: A goal text that is a shell command is refused
+    Given an empty target of the kind "xorc"
+    When I send the text "!ls" to the target with the goal switch
+    Then the outcome is "usage_error" with the reason "no_header_not_slash_command"
+    And nothing is sent
