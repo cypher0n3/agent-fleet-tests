@@ -1,6 +1,7 @@
 """Steps for the stored-time scenarios of features/lib/file_envelope.feature (R-LIB-012)."""
 
 import importlib
+from datetime import datetime
 
 from pytest_bdd import given, then, when
 
@@ -75,7 +76,7 @@ def when_read(context):
 def then_field(context):
     """The moment is the timestamp field, not the name or the id."""
     record = context["file"]
-    assert context["moment"] == record["timestamp"]
+    assert datetime.fromisoformat(context["moment"]) == datetime.fromisoformat(record["timestamp"])
     assert context["moment"] != record["name"]
     assert context["moment"] != record["id"]
 
