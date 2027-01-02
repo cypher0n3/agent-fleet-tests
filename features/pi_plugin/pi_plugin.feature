@@ -94,10 +94,10 @@ Feature: Pi plugin
     Then the run is stopped at 120 seconds
 
   @R-PI-024
-  Scenario: Two compactions at one boundary each get a run
+  Scenario: Two compactions at one boundary share one run
     Given a session in an agent's folder
-    When two compactions land at one boundary
-    Then kickoff runs twice
+    When two compactions are saved at one boundary
+    Then kickoff runs once
 
   @R-PI-015
   Scenario: Returning to an earlier point runs kickoff when the branch has none after its latest compaction
@@ -144,7 +144,7 @@ Feature: Pi plugin
     Then the agent receives the first 40000 characters
     And the text marks the cut
 
-  @R-PI-003
+  @R-PI-003 @R-PI-028
   Scenario Outline: Kickoff does not run outside an agent's folder
     Given a session whose folder is <folder>
     And the "agents" folder <data>
@@ -163,6 +163,8 @@ Feature: Pi plugin
       | agents/_shared          | holds a "_data" folder |
       | agents/.cache           | holds a "_data" folder |
       | agents/+builders/_tmp   | holds a "_data" folder |
+      | agents/b/.git           | holds a "_data" folder |
+      | agents/+l/+m/n          | holds a "_data" folder |
 
   @R-PI-004 @R-PI-011
   Scenario: A failing kickoff is shown with its exit code, output, and command
@@ -182,11 +184,11 @@ Feature: Pi plugin
     And the user is warned
 
   @R-PI-004 @R-PI-011
-  Scenario: A kickoff stopped with Esc reports the signal
+  Scenario: A kickoff stopped with Esc reports the signal and does not warn the user
     Given a session in an agent's folder
     And kickoff is stopped with Esc
     Then the agent receives the signal in place of an exit code, the output so far, and the command
-    And the user is warned
+    And the user is not warned
 
   @R-PI-025 @R-PI-004 @R-PI-011
   Scenario Outline: A kickoff that exits 0 or 1 with empty output is a failure
