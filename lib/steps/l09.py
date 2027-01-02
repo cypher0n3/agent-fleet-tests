@@ -16,6 +16,8 @@ TODO = "agent-fleet-todo"
 DECISION = "agent-fleet-decision-log"
 CONFIG = "agent-fleet-config"
 SAVED = "agent-fleet-saved-message"
+yaml_header = importlib.import_module("agent_fleet_lib.yaml_header")
+TOOL = yaml_header.Tool("agent-fleet", "fleet_agents.py")
 
 
 def _remember(context, path, kind):
@@ -45,6 +47,14 @@ def _call(context, action):
         context["error"] = error
         context["result"] = error.exit_code
     assert context["path"].read_bytes() == context["before"]
+
+
+def _saved(text):
+    """Return the body of one current saved-message record."""
+    return {
+        "id": "M-01", "state": "sent", "target": "builder1@demo", "pane": "p-3", "from": "captain@demo", "text": text,
+        "digest": "0123456789abcdef", "created_at": SENT, "expires_at": SENT, "attempts": 0,
+        "disable_working": False, "raw_fallback": False}
 
 
 def _message():
@@ -145,7 +155,7 @@ def then_index(context):
 def given_breaking_change(context, tmp_path):
     """A current rename file is on disk, and the change drops a required field."""
     path = tmp_path / "rename.yaml"
-    envelope.save(path, RENAME, {"old": "alpha", "new": "beta", "started_at": SENT})
+    envelope.save(path, RENAME, {"old": "alpha", "new": "beta", "started_at": SENT}, TOOL)
     _remember(context, path, RENAME)
 
     def _drop_new(document):
@@ -157,7 +167,7 @@ def given_breaking_change(context, tmp_path):
 @when("a tool writes the change")
 def when_write(context):
     """Apply the change through the update that checks the schema before it writes."""
-    _call(context, lambda: envelope.update(context["path"], context["kind"], context["change"]))
+    _call(context, lambda: envelope.update(context["path"], context["kind"], context["change"], TOOL))
 
 
 @then("the file on disk is unchanged")
@@ -179,7 +189,7 @@ def then_validation_failed(context):
 def given_saved_messages(context, tmp_path):
     """Two saved-message records are on disk."""
     path = tmp_path / "saved.ndjson"
-    envelope.save_records(path, SAVED, [{"text": "one"}, {"text": "two"}])
+    envelope.save_records(path, SAVED, [_saved("one"), _saved("two")])
     _remember(context, path, SAVED)
 
 
@@ -372,7 +382,7 @@ def when_mutate(context):
     def _touch(document):
         document["note"] = "x"
 
-    _call(context, lambda: envelope.update(context["path"], context["kind"], _touch))
+    _call(context, lambda: envelope.update(context["path"], context["kind"], _touch, TOOL))
 
 
 @then("the error is a schema failure and not old_format")

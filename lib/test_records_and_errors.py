@@ -6,6 +6,7 @@ The check-report scenario reuses the exit-code Given and When, which steps/l01.p
 
 import copy
 import importlib
+import pickle
 
 import pytest
 from pytest_bdd import scenario
@@ -30,6 +31,20 @@ def test_error_record_has_closed_code_and_command_as_argument_list():
     assert record["remedies"] == [{"label": "install the suite", "command": ["install", "agent-fleet"]}]
     with pytest.raises(ValueError):
         errors.FleetError("made_up_code")
+
+
+@pytest.mark.parametrize("clone", [copy.copy, copy.deepcopy, lambda item: pickle.loads(pickle.dumps(item))])
+def test_an_error_copies_with_its_code_message_subject_remedies_and_candidates(clone):
+    """R-LIB-021: a tool that copies or pickles an error, as CrossHair does, gets an equal one back."""
+    original = errors.FleetError(
+        "file_unreadable", "The file cannot be read here.", subject="a.yaml",
+        remedies=[errors.remedy("retry", ["retry", "a.yaml"])], candidates=["b.yaml"])
+    copied = clone(original)
+    assert copied.__class__ is errors.FleetError
+    assert copied.record() == original.record()
+    usage = clone(errors.UsageError("Use one flag.", subject="--x"))
+    assert usage.__class__ is errors.UsageError
+    assert usage.record() == errors.UsageError("Use one flag.", subject="--x").record()
 
 
 def test_default_message_is_one_sentence_and_a_caller_may_replace_it():
