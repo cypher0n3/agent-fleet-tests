@@ -12,7 +12,7 @@ from agent_fleet_lib.errors import UsageError
 from agent_fleet_lib.machine import ABSENT, Effect, Machine, MachineError, is_count_or_time, rule, table_defects
 from agent_fleet_lib.machine import PUBLISHED
 
-from ..test_published_tables import parse_machine, published_machines
+from ..test_published_tables import machine_differences, parse_machine, published_machines
 
 
 def _task():
@@ -186,8 +186,7 @@ def when_compare(context):
     """Pair each registered table with the item of the same name."""
     pairs = []
     for key, table in PUBLISHED.items():
-        states, _final, waiting, transitions, _entries = parse_machine(context["published"][key])
-        pairs.append((table, states, waiting, transitions))
+        pairs.append((table, parse_machine(context["published"][key])))
     context["pairs"] = pairs
 
 
@@ -196,10 +195,8 @@ def then_tables_equal(context):
     """Every registered table matches its published item, and the specifications publish at least one."""
     assert context["published"]
     assert set(PUBLISHED) <= set(context["published"])
-    for table, states, waiting, transitions in context["pairs"]:
-        assert table.states == states
-        assert set(table.waiting) == waiting
-        assert {(item.source, item.target, item.event) for item in table.transitions} == transitions
+    for table, parsed in context["pairs"]:
+        assert not machine_differences(table, parsed)
 
 
 @given("a machine table with a non-final state that has no transition and no waiting entry")

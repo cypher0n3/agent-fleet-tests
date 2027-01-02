@@ -17,6 +17,8 @@ from .steps.numbers import expand
 ROOT = Path(__file__).resolve().parents[2]
 closed_lists = importlib.import_module("agent_fleet_lib.closed_lists")
 exit_codes = importlib.import_module("agent_fleet_lib.exit_codes")
+machine = importlib.import_module("agent_fleet_lib.machine")
+Machine, rule = machine.Machine, machine.rule
 SPEC = (ROOT / "docs" / "specs" / "agent-fleet-lib.md").read_text(encoding="utf-8")
 FEATURE = "lib/output_and_exit_codes.feature"
 pytest_plugins = ["tests.lib.steps.l01"]
@@ -122,21 +124,24 @@ def test_scenario_check_findings_exit_one():
 # Machine items (R-LIB-060). The library specification publishes each machine as `Machine: module.TABLE`,
 # states as `- `state`: meaning.` (a final one ends `Final.`), transitions as `- `a` to `b` on `event`:`,
 # and a waiting state ends `Waits:`. `or` joins states and `*` means every state.
+# The list ends at the first line that is not a list item, an indented continuation, or blank.
 
 _NAME = re.compile(r"`([\w*]+)`")
 _GROUP = r"((?:`[\w*]+`(?:,\s+or\s+|,\s+| or )?)+)"
 _TRANSITION = re.compile(rf"^- {_GROUP} to {_GROUP} on {_GROUP}")
-_MACHINE_KEYS = {
-    "models.TASK", "claims.CLAIM", "outcomes.SEND_OUTCOME", "pending.SAVED_MESSAGE",
-    "backends.BACKEND", "states.CARD",
+# Every published machine and the unit that builds its table. A key leaves this list when its module registers
+# the machine in `PUBLISHED`; a key on neither the list nor `PUBLISHED` fails the ratchet below.
+_OWNING_UNIT = {
+    "models.TASK": "T04", "claims.CLAIM": "T05", "outcomes.SEND_OUTCOME": "H06",
+    "pending.SAVED_MESSAGE": "H09", "backends.BACKEND": "K05", "states.CARD": "D03",
+    "seat_state.SEAT_STATE": "L22", "grants.GRANT": "B10",
 }
+_MACHINE_KEYS = set(_OWNING_UNIT)
 _FIXTURE = """# Doc
 
 Machine: `m.TABLE`.
 
-- `early`: skipped because it is before the state list.
-
-The states are
+Prose before the list, with a `token`.
 
 - `a`: first.
   Waits: someone.
@@ -146,17 +151,19 @@ The states are
 - `available`: open.
 - `reserved`: held.
 - `away`: gone.
-
-The transitions are:
-
 - `absent` to `a` on `create`: start.
 - `a` or `c` to `b` on `end` or `stop`: finish.
 - `*` to `c` on `reset`.
 - `available`, `reserved`, or `away` to `reserved` on `hold`.
 
+Prose after the list.
+
+- `z`: a later list that is not part of the machine.
+- `a` to `z` on `go`.
+
 ## Next
 
-- `z`: not part of the machine.
+- `y`: not part of the machine.
 """
 
 
@@ -169,6 +176,19 @@ def list_items(lines):
         elif items and line.startswith("  ") and line.strip():
             items[-1] += " " + line.strip()
     return items
+
+
+def list_block(lines):
+    """Return the machine's list: from the first list item to the first line that is not part of the list."""
+    block, started = [], False
+    for line in lines:
+        if line.startswith("- "):
+            started = True
+        elif started and line.strip() and not line.startswith(" "):
+            break
+        if started:
+            block.append(line)
+    return block
 
 
 def machine_sections(text):
@@ -223,12 +243,11 @@ def _expand_moves(states, pending):
 def parse_machine(lines):
     """Return the states, final states, waiting states, transitions, and entries of one section.
 
-    State items after a line `The states are` are the machine; a section with no such line is read whole.
-    A repeated state name is the first mention.
+    The machine is the list that starts at the section's first list item and ends at the first line that is not
+    part of it. A repeated state name is the first mention. A list with no states or no transitions is an error.
     """
     states, final, waiting, pending = [], set(), set(), []
-    start = next((number for number, line in enumerate(lines) if line.startswith("The states are")), 0)
-    for item in list_items(lines[start:]):
+    for item in list_items(list_block(lines)):
         move = _TRANSITION.match(item)
         if move:
             pending.append(tuple(_NAME.findall(part) for part in move.groups()))
@@ -244,7 +263,33 @@ def parse_machine(lines):
             if "waits:" in item.lower():
                 waiting.add(name)
     transitions, entries = _expand_moves(tuple(states), pending)
+    if not states:
+        raise ValueError("the machine item lists no states")
+    if not transitions and not entries:
+        raise ValueError("the machine item lists no transitions")
     return tuple(states), final, waiting, transitions, entries
+
+
+def machine_differences(table, parsed):
+    """Return the parts in which a machine table differs from its parsed `Machine:` item."""
+    states, final, waiting, transitions, entries = parsed
+    found = []
+    if table.states != states:
+        found.append("states")
+    if set(table.final) != final:
+        found.append("final")
+    if set(table.waiting) != waiting:
+        found.append("waiting")
+    if {(item.source, item.target, item.event) for item in table.transitions} != transitions:
+        found.append("transitions")
+    if set(table.entries) != entries:
+        found.append("entries")
+    return found
+
+
+def unaccounted(published, registered, listed):
+    """Return the published keys that are neither registered nor on the owning-unit list, sorted."""
+    return sorted(set(published) - set(registered) - set(listed))
 
 
 def test_published_machine_form_parses_states_transitions_and_waiting():
@@ -253,7 +298,6 @@ def test_published_machine_form_parses_states_transitions_and_waiting():
     assert list(sections) == ["m.TABLE"]
     states, final, waiting, transitions, entries = parse_machine(sections["m.TABLE"])
     assert states == ("a", "b", "c", "available", "reserved", "away")
-    assert "early" not in states
     assert final == {"b"}
     assert waiting == {"a"}
     assert entries == {("create", "a")}
@@ -262,13 +306,70 @@ def test_published_machine_form_parses_states_transitions_and_waiting():
     assert ("b", "c", "reset") in transitions
     assert ("available", "reserved", "hold") in transitions
     assert ("away", "reserved", "hold") in transitions
-    assert "z" not in states
+    assert not {"z", "y", "token"} & set(states)
+    assert not {item for item in transitions if "z" in item}
+
+
+def test_a_table_is_compared_on_states_final_waiting_transitions_and_entries():
+    """A registered table equal to its item has no difference; each changed part is named."""
+    parsed = parse_machine(machine_sections(_FIXTURE)["m.TABLE"])
+    states = ("a", "b", "c", "available", "reserved", "away")
+    rules = (
+        rule("absent", "a", "create"), rule("a", "b", "end"), rule("c", "b", "end"), rule("a", "b", "stop"),
+        rule("c", "b", "stop"), rule(("a", "c", "available", "reserved", "away"), "c", "reset"),
+        rule(("available", "reserved", "away"), "reserved", "hold"),
+    )
+    build = Machine("m", states, ("b",), rules, {"a": "someone"})
+    # The item also resets from the final `b`, which the table cannot; the comparison names that difference.
+    assert machine_differences(build, parsed) == ["transitions"]
+    same = (parsed[0], {"b"}, {"a"}, {item for item in parsed[3] if item[0] != "b"}, parsed[4])
+    assert not machine_differences(build, same)
+    assert machine_differences(build, (states[:2], set(), set(), set(), set())) == [
+        "states", "final", "waiting", "transitions", "entries"]
+
+
+def test_the_list_ends_where_the_machine_ends():
+    """The card machine is its eight list items, not the unrelated bullets that follow in the section."""
+    lines = published_machines()["states.CARD"]
+    states, final, waiting, transitions, _ = parse_machine(lines)
+    assert states == ("open", "interim", "deferred", "answered", "withdrawn", "superseded", "duplicate")
+    assert final == {"answered", "withdrawn", "superseded", "duplicate"}
+    assert waiting == {"interim", "deferred"}
+    assert ("answered", "superseded", "superseded") in transitions
+    assert len(list_block(lines)) < len(lines)
+
+
+def test_a_machine_item_without_states_or_transitions_is_an_error():
+    """A `Machine:` item that yields no states, or no transitions, fails instead of passing empty."""
+    with pytest.raises(ValueError, match="no states"):
+        parse_machine(["Prose only.", ""])
+    with pytest.raises(ValueError, match="no states"):
+        parse_machine(["- `a` to `b` on `go`."])
+    with pytest.raises(ValueError, match="no transitions"):
+        parse_machine(["- `a`: one.", "- `b`: two.", "  Final."])
 
 
 def test_specification_machine_items_are_found():
-    """Every `Machine:` item in the specifications is found, and a second mention of a state is skipped."""
-    assert set(published_machines()) == _MACHINE_KEYS
-    text = "Machine: `m.TABLE`\n\n- `a`: one.\n- `a`: two. Final.\n"
+    """Every `Machine:` item in the specifications is found, parses, and a second mention is skipped."""
+    published = published_machines()
+    assert set(published) == _MACHINE_KEYS
+    for key, lines in published.items():
+        states, final, waiting, transitions, entries = parse_machine(lines)
+        assert states, key
+        assert transitions or entries, key
+        assert final <= set(states) and waiting <= set(states), key
+    text = "Machine: `m.TABLE`\n\n- `a`: one.\n- `a`: two. Final.\n- `a` to `a` on `go`.\n"
     states, final, _, _, _ = parse_machine(machine_sections(text)["m.TABLE"])
     assert states == ("a",)
     assert final == set()
+
+
+def test_every_published_machine_is_registered_or_named_for_its_unit():
+    """A published key needs a registered table or an owning unit; the list holds no stale or registered key."""
+    published = published_machines()
+    registered = machine.PUBLISHED
+    assert unaccounted(published, registered, _OWNING_UNIT) == []
+    assert unaccounted({"x.NEW": [], **published}, registered, _OWNING_UNIT) == ["x.NEW"]
+    assert set(_OWNING_UNIT) <= set(published)
+    assert not set(_OWNING_UNIT) & set(registered)
+    assert all(unit for unit in _OWNING_UNIT.values())
