@@ -306,7 +306,7 @@ def test_read_timestamp_names_the_form_and_backdate_rejects_the_future():
     now = datetime(2026, 6, 1, tzinfo=timezone.utc)
     back = input_repair.read_backdate("  2026-03-04  ", now=now)
     assert back.instant == _stored("2026-03-04T00:00:00Z")
-    assert back.note == {"code": "defaulted", "from": "  2026-03-04  ", "to": back.instant}
+    assert back.note == {"code": "defaulted", "step": "default", "from": "  2026-03-04  ", "to": back.instant}
     stamped = input_repair.read_backdate("2026-03-04T05:06:07Z", now=now)
     assert stamped.instant == _stored("2026-03-04T05:06:07Z")
     with pytest.raises(errors.UsageError):
@@ -379,7 +379,7 @@ def test_repair_fills_defaults_and_repairs_closed_values():
     moved = _repair(
         (input_repair.Field("status", default="pending"), input_repair.Field("title")), {"title": "a"})
     assert list(moved.arguments) == ["status", "title"]
-    assert any(item.get("step") == "key_order" for item in moved.notes)
+    assert not any(item.get("step") == "key_order" for item in moved.notes)
     exact = _repair((input_repair.Field("status", allowed=("pending", "done")),), {"status": "pending"})
     assert exact.arguments == {"status": "pending"} and exact.notes == ()
     cased = _repair((input_repair.Field("status", allowed=("pending", "done")),), {"status": "DONE"})
@@ -402,10 +402,10 @@ def test_repair_uses_the_alias_dictionary_and_refuses_a_destructive_typo():
         _repair((input_repair.Field("status", allowed=("pending", "done")),), {"status": 1})
     assert bad_type.value.candidates == ["pending", "done"]
     with pytest.raises(input_repair.InputError) as destructive:
-        _repair((input_repair.Field("agent", allowed=("alpha",), exact=True),), {"agent": "alpah"})
+        _repair((input_repair.Field("agent", allowed=("alpha",)),), {"agent": "alpah"})
     assert destructive.value.code == "input_unrecognized"
     with pytest.raises(input_repair.InputError) as short:
-        _repair((input_repair.Field("status", allowed=("done", "pending")),), {"status": "doen"})
+        _repair((input_repair.Field("status", allowed=("done", "pending"), fuzzy=True),), {"status": "doen"})
     record = short.value.record()
     assert short.value.exit_code == 10
     assert record["steps_tried"] == list(input_repair.VALUE_STEPS)
@@ -456,10 +456,9 @@ def test_repair_resolves_keys_and_refuses_a_contradiction():
     with pytest.raises(errors.UsageError):
         _repair((input_repair.Field("status"),), conflict, synonyms={"state": "status", "st": "status"})
     assert conflict == {"state": "done", "st": "pending"}
-    with pytest.raises(errors.FleetError) as both:
+    with pytest.raises(input_repair.InputError) as both:
         _repair((input_repair.Field("status", allowed=("Done", "done")),), {"status": "DONE"})
-    assert both.value.__class__ is errors.FleetError
-    assert set(both.value.candidates) == {"Done", "done"}
+    assert both.value.candidates == ["Done", "done"]
     with pytest.raises(ValueError):
         input_repair.CommandSpec("tool", (input_repair.Field("status"),), synonyms={"st": "state"})
     with pytest.raises(ValueError):
@@ -526,3 +525,91 @@ def test_repair_fills_a_derived_value_and_keeps_a_given_one():
     assert required.value.subject == "title"
     optional = _repair((input_repair.Field("title"), input_repair.Field("note")), {"title": "a"})
     assert optional.arguments == {"title": "a"}
+
+
+def test_default_appended_after_the_given_keys_is_not_a_reorder():
+    """key_order reports only a change to the order the caller gave, so an appended default is no reorder."""
+    fields = (input_repair.Field("status", default="pending"), input_repair.Field("title"))
+    appended = _repair(fields, {"title": "x"})
+    assert list(appended.arguments) == ["status", "title"]
+    assert not any(item.get("step") == "key_order" for item in appended.notes)
+    moved = _repair(fields, {"title": "x", "status": "done"})
+    assert [item["step"] for item in moved.notes] == ["key_order"]
+
+
+def test_repair_refuses_two_close_candidates_with_the_refusal_record():
+    """Two candidates one edit away refuse with sorted candidates, the steps tried, the reason, and exit 2."""
+    field = input_repair.Field("status", allowed=("alpha2", "alpha1"), fuzzy=True)
+    with pytest.raises(input_repair.InputError) as two:
+        _repair((field,), {"status": "alpha3"})
+    assert two.value.code == "usage"
+    assert two.value.candidates == ["alpha1", "alpha2"]
+    assert two.value.subject == "status"
+    assert two.value.exit_code == 2
+    record = two.value.record()
+    assert record["steps_tried"] == list(input_repair.VALUE_STEPS)
+    assert record["reason"] == "usage_error"
+    assert record["candidates"] == ["alpha1", "alpha2"]
+
+
+def test_repair_refuses_two_keys_equal_after_folding_with_the_key_steps():
+    """Two field names that fold alike refuse a key with the key steps and sorted candidates."""
+    fields = (input_repair.Field("status"), input_repair.Field("Status"))
+    with pytest.raises(input_repair.InputError) as clash:
+        _repair(fields, {"STATUS": "x"})
+    assert clash.value.candidates == ["Status", "status"]
+    assert clash.value.exit_code == 2
+    assert clash.value.record()["steps_tried"] == list(input_repair.KEY_STEPS)
+
+
+def test_close_match_is_opt_in_for_a_field():
+    """An unmarked closed-list field refuses a one-edit typo; a field marked fuzzy takes it."""
+    plain = input_repair.Field("status", allowed=("pending", "done"))
+    with pytest.raises(input_repair.InputError) as refused:
+        _repair((plain,), {"status": "pendng"})
+    assert refused.value.candidates == ["pending"]
+    fuzzy = input_repair.Field("status", allowed=("pending", "done"), fuzzy=True)
+    taken = _repair((fuzzy,), {"status": "pendng"})
+    assert taken.arguments == {"status": "pending"} and taken.notes[0]["step"] == "close_match"
+    cased = _repair((plain,), {"status": "DONE"})
+    assert cased.arguments == {"status": "done"}
+
+
+def test_close_match_ignores_a_repeated_choice():
+    """A choice listed twice is one candidate, so it is not ambiguous."""
+    match = input_repair.close_match("pendng", ["pending", "pending", "done"])
+    assert match.applied is True and match.value == "pending" and match.ambiguous is False
+
+
+def test_the_repaired_note_is_the_same_from_close_match_and_correct_choice():
+    """Both paths build the repaired note in one place."""
+    direct = input_repair.close_match("pendng", ["pending"], switch="status").note
+    _chosen, through = input_repair.correct_choice("pendng", ["pending"], "status")
+    assert through == direct
+
+
+def test_a_non_string_dictionary_key_is_named_as_such():
+    """A dictionary key that is not a string is not reported as a missing version."""
+    spec = input_repair.CommandSpec("tool", (input_repair.Field("title"),))
+    with pytest.raises(ValueError, match="keys must be strings"):
+        input_repair.repair(spec, {}, dictionary={0: 0})
+
+
+def test_a_dropped_synonym_keeps_no_key_synonym_note():
+    """A synonym that loses to the canonical key reports the drop only, whichever key came first."""
+    spec_fields = (input_repair.Field("status"),)
+    for given in ({"state": "done", "status": "pending"}, {"status": "pending", "state": "done"}):
+        out = _repair(spec_fields, given, synonyms={"state": "status"})
+        assert out.arguments == {"status": "pending"}
+        assert [(item["code"], item["switch"]) for item in out.notes] == [("dropped", "state")]
+
+
+def test_unicode_line_separators_fold_like_line_breaks():
+    """U+2028 and U+2029 are line breaks: event text folds them and one_line makes them a space."""
+    folded, notes = input_repair.fold_breaks("detail", "a\u2028b\u2029 c")
+    assert folded == "a / b / c" and notes[0]["code"] == "folded_breaks"
+    with pytest.raises(errors.UsageError):
+        input_repair.fold_breaks("detail", "\u2028")
+    assert input_repair.one_line("a\u2028b\u2029\u2029c") == "a b c"
+    nothing = ""
+    assert input_repair.one_line("\u2028") == nothing
