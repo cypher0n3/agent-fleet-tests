@@ -5,6 +5,7 @@ The scenarios of features/herdr/checks_tiers_steering.feature tagged R-SEND-004 
 
 import importlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -91,7 +92,7 @@ def test_the_shipped_profiles_keep_the_observed_shapes():
     assert loaded["cursor"].screen.reflow_tail == "ctrl+c to stop"
     assert loaded["grok"].screen.frame.indent == 4
     assert loaded["grok"].screen.unsafe_submit[0].match("▾ Queued 2")
-    assert loaded["claude"].screen.idle[0].match(">")
+    assert loaded["claude"].screen.idle[0].match("❯")
     assert len(loaded["pi"].screen.idle) == 2
 
 
@@ -251,3 +252,33 @@ def test_pi_reads_its_status_line_as_chrome_and_a_typed_box_as_not_empty():
     for name in ("pi_idle.txt", "pi_live_idle.txt", "pi_working.txt", "pi_retrying.txt"):
         assert any(shapes[1].match(line) for line in (FIXTURES / name).read_text(encoding="utf-8").splitlines()), name
     assert not any(shape.match(" draft in progress") for shape in shapes)
+
+
+def _observed_lines(kind):
+    """The styling-free lines of every capture of `kind`, except the styled suggestion captures."""
+    names = sorted(path for path in FIXTURES.glob(f"{kind}[_-]*") if "suggestion.ansi" not in path.name.replace(
+        "typed_after_suggestion", ""))
+    assert names
+    strip = re.compile(r"\x1b\[[0-9;:]*m")
+    return [line for path in names for line in strip.sub("", path.read_text(encoding="utf-8")).splitlines()]
+
+
+def _shapes(profile):
+    """Every frame, prompt, idle, and unsafe shape of `profile`, labelled."""
+    screen = profile.screen
+    found = [(f"idle {shape.pattern}", shape) for shape in screen.idle]
+    found += [(f"unsafe {shape.pattern}", shape) for shape in screen.unsafe_submit]
+    if screen.frame is not None:
+        found.append(("frame", screen.frame.pattern))
+    if screen.prompt is not None:
+        found.append((f"prompt {screen.prompt.pattern}", screen.prompt))
+    return found
+
+
+@pytest.mark.parametrize("kind", sorted(STEER))
+def test_every_shape_of_a_profile_matches_a_line_in_its_captures(kind):
+    """A shape no capture shows is unobserved, and the profile does not keep it."""
+    lines = _observed_lines(kind)
+    unseen = [label for label, shape in _shapes(profiles.load_profiles()[kind])
+              if not any(shape.match(line) for line in lines)]
+    assert not unseen
