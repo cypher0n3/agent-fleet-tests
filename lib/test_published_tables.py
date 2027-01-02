@@ -117,3 +117,158 @@ def test_scenario_no_retired_number():
 @scenario(FEATURE, "A check whose findings need attention exits 1 with no error record")
 def test_scenario_check_findings_exit_one():
     """Run the scenario."""
+
+
+# Machine items (R-LIB-060). The library specification publishes each machine as `Machine: module.TABLE`,
+# states as `- `state`: meaning.` (a final one ends `Final.`), transitions as `- `a` to `b` on `event`:`,
+# and a waiting state ends `Waits:`. `or` joins states and `*` means every state.
+
+_NAME = re.compile(r"`([\w*]+)`")
+_GROUP = r"((?:`[\w*]+`(?:,\s+or\s+|,\s+| or )?)+)"
+_TRANSITION = re.compile(rf"^- {_GROUP} to {_GROUP} on {_GROUP}")
+_MACHINE_KEYS = {
+    "models.TASK", "claims.CLAIM", "outcomes.SEND_OUTCOME", "pending.SAVED_MESSAGE",
+    "backends.BACKEND", "states.CARD",
+}
+_FIXTURE = """# Doc
+
+Machine: `m.TABLE`.
+
+- `early`: skipped because it is before the state list.
+
+The states are
+
+- `a`: first.
+  Waits: someone.
+- `b`: second.
+  Final.
+- `c`: third.
+- `available`: open.
+- `reserved`: held.
+- `away`: gone.
+
+The transitions are:
+
+- `absent` to `a` on `create`: start.
+- `a` or `c` to `b` on `end` or `stop`: finish.
+- `*` to `c` on `reset`.
+- `available`, `reserved`, or `away` to `reserved` on `hold`.
+
+## Next
+
+- `z`: not part of the machine.
+"""
+
+
+def list_items(lines):
+    """Return the list items of a section, each with its indented continuation joined on."""
+    items = []
+    for line in lines:
+        if line.startswith("- "):
+            items.append(line)
+        elif items and line.startswith("  ") and line.strip():
+            items[-1] += " " + line.strip()
+    return items
+
+
+def machine_sections(text):
+    """Return `{module.NAME: lines}` for each `Machine:` line, up to the next heading or machine."""
+    found, current = {}, None
+    for line in text.splitlines():
+        match = re.match(r"^Machine: `([\w.]+)`", line)
+        if match:
+            current = found.setdefault(match.group(1), [])
+        elif line.startswith("#"):
+            current = None
+        elif current is not None:
+            current.append(line)
+    return found
+
+
+def published_machines():
+    """Return the `Machine:` sections of every specification, keyed by `module.TABLE`."""
+    found = {}
+    specs = ROOT / "docs" / "specs"
+    for path in sorted(specs.glob("*.md")):
+        found.update(machine_sections(path.read_text(encoding="utf-8")))
+    return found
+
+
+def _marks_final(item):
+    """Return whether a state item says the state is final."""
+    return "final." in item.lower()
+
+
+def _state_names(item):
+    """Return the state names at the start of a state item, before its meaning."""
+    return re.findall(r"`([A-Za-z_][\w]*)`", item.split(":", 1)[0])
+
+
+def _expand_moves(states, pending):
+    """Return the transitions and the entries (`absent` and any other source that is not a state)."""
+    transitions, entries = set(), set()
+    for sources, targets, events in pending:
+        source_names = states if "*" in sources else sources
+        target_names = states if "*" in targets else targets
+        for source in source_names:
+            for target in target_names:
+                for event in events:
+                    if source in states:
+                        transitions.add((source, target, event))
+                    else:
+                        entries.add((event, target))
+    return transitions, entries
+
+
+def parse_machine(lines):
+    """Return the states, final states, waiting states, transitions, and entries of one section.
+
+    State items after a line `The states are` are the machine; a section with no such line is read whole.
+    A repeated state name is the first mention.
+    """
+    states, final, waiting, pending = [], set(), set(), []
+    start = next((number for number, line in enumerate(lines) if line.startswith("The states are")), 0)
+    for item in list_items(lines[start:]):
+        move = _TRANSITION.match(item)
+        if move:
+            pending.append(tuple(_NAME.findall(part) for part in move.groups()))
+            continue
+        if not item.startswith("- `"):
+            continue
+        for name in _state_names(item):
+            if name in states:
+                continue
+            states.append(name)
+            if _marks_final(item):
+                final.add(name)
+            if "waits:" in item.lower():
+                waiting.add(name)
+    transitions, entries = _expand_moves(tuple(states), pending)
+    return tuple(states), final, waiting, transitions, entries
+
+
+def test_published_machine_form_parses_states_transitions_and_waiting():
+    """The parser reads the published form: states, final, waiting, `or`, `*`, entries, and continuations."""
+    sections = machine_sections(_FIXTURE)
+    assert list(sections) == ["m.TABLE"]
+    states, final, waiting, transitions, entries = parse_machine(sections["m.TABLE"])
+    assert states == ("a", "b", "c", "available", "reserved", "away")
+    assert "early" not in states
+    assert final == {"b"}
+    assert waiting == {"a"}
+    assert entries == {("create", "a")}
+    assert ("a", "b", "end") in transitions
+    assert ("c", "b", "stop") in transitions
+    assert ("b", "c", "reset") in transitions
+    assert ("available", "reserved", "hold") in transitions
+    assert ("away", "reserved", "hold") in transitions
+    assert "z" not in states
+
+
+def test_specification_machine_items_are_found():
+    """Every `Machine:` item in the specifications is found, and a second mention of a state is skipped."""
+    assert set(published_machines()) == _MACHINE_KEYS
+    text = "Machine: `m.TABLE`\n\n- `a`: one.\n- `a`: two. Final.\n"
+    states, final, _, _, _ = parse_machine(machine_sections(text)["m.TABLE"])
+    assert states == ("a",)
+    assert final == set()
