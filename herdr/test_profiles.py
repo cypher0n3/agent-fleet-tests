@@ -34,7 +34,8 @@ CAPTURES = {
     "grok_working.txt", "pi_idle.txt", "pi_live_idle.txt", "pi_live_typed.txt", "pi_retrying.txt", "pi_working.txt",
     "xorc_dialog.txt", "xorc_dialog_resume.txt", "xorc_idle.txt", "xorc_multiline.txt", "xorc_narrow_idle.txt",
     "xorc_narrow_typed.txt", "xorc_queued.txt", "xorc_queued_two.txt", "xorc_typed.txt", "xorc_welcome.txt",
-    "xorc_working.txt",
+    "xorc_working.txt", "xorc_typed_bang.txt", "xorc_typed_bangbang.txt", "xorc_after_bang.txt",
+    "xorc_bang_done.txt",
 }
 STEER = {
     "claude": "none_verified", "codex": "enter", "cursor": "enter_then_enter", "agy": "none_verified",
@@ -242,6 +243,9 @@ def test_a_profile_without_a_name_or_a_mapping_is_refused(tmp_path):
     {**BASE, "unsafe_submit": "queued"},
     {**BASE, "unsafe_submit": [1]},
     {**BASE, "unsafe_submit": ["("]},
+    {**BASE, "dialog": "waiting"},
+    {**BASE, "dialog": [1]},
+    {**BASE, "dialog": ["("]},
 ])
 def test_a_broken_profile_is_refused_with_its_name(tmp_path, raw):
     """Each defect names the profile."""
@@ -271,6 +275,7 @@ def _shapes(profile):
     screen = profile.screen
     found = [(f"idle {shape.pattern}", shape) for shape in screen.idle]
     found += [(f"unsafe {shape.pattern}", shape) for shape in screen.unsafe_submit]
+    found += [(f"dialog {shape.pattern}", shape) for shape in screen.dialog]
     if screen.frame is not None:
         found.append(("frame", screen.frame.pattern))
     if screen.prompt is not None:
@@ -301,6 +306,12 @@ def _xorc_box(lines):
     return lines[rules[-2] + 1:rules[-1]] if len(rules) >= 2 else []
 
 
+def _xorc_refused(lines):
+    """Whether a shape refuses: unsafe shapes match the whole screen, dialog shapes only the last rows."""
+    screen = profiles.load_profiles()["xorc"].screen
+    return profiles.unsafe_shown(screen, lines) or profiles.dialog_shown(screen, lines)
+
+
 def _xorc_reads_empty(lines):
     shapes = profiles.load_profiles()["xorc"].screen.idle
     box = _xorc_box(lines)
@@ -308,14 +319,16 @@ def _xorc_reads_empty(lines):
 
 
 @pytest.mark.parametrize("name", [
-    "xorc_idle.txt", "xorc_welcome.txt", "xorc_narrow_idle.txt", "xorc_working.txt"])
+    "xorc_idle.txt", "xorc_welcome.txt", "xorc_narrow_idle.txt", "xorc_working.txt",
+    "xorc_after_bang.txt", "xorc_bang_done.txt"])
 def test_an_xorc_screen_with_a_bare_prompt_row_reads_empty(name):
     """Ready, welcome, narrow, working, and queued screens show a box of one row that is only the prompt."""
     assert _xorc_reads_empty(_xorc_lines(name))
 
 
 @pytest.mark.parametrize("name", [
-    "xorc_typed.txt", "xorc_narrow_typed.txt", "xorc_multiline.txt", "xorc_dialog_resume.txt", "xorc_dialog.txt"])
+    "xorc_typed.txt", "xorc_narrow_typed.txt", "xorc_multiline.txt", "xorc_dialog_resume.txt", "xorc_dialog.txt",
+    "xorc_typed_bang.txt", "xorc_typed_bangbang.txt"])
 def test_an_xorc_screen_with_typed_text_or_a_dialog_does_not_read_empty(name):
     """Typed text, every row of a multi-line entry, and a dialog with no input box are never empty."""
     assert not _xorc_reads_empty(_xorc_lines(name))
@@ -325,11 +338,11 @@ def test_an_xorc_screen_with_typed_text_or_a_dialog_does_not_read_empty(name):
 def test_an_xorc_screen_with_queued_follow_ups_is_unsafe_though_its_box_is_empty(name):
     """Queued adjustments refuse as unsafe_submit on every tier, with the prompt row still empty."""
     lines = _xorc_lines(name)
+    screen = profiles.load_profiles()["xorc"].screen
     assert _xorc_reads_empty(lines)
-    shapes = profiles.load_profiles()["xorc"].screen.unsafe_submit
-    assert len(shapes) == 2 and all(any(shape.match(line) for line in lines) for shape in shapes)
-    for name_ in ("xorc_idle.txt", "xorc_working.txt", "xorc_typed.txt", "xorc_dialog.txt"):
-        assert not any(shape.match(line) for line in _xorc_lines(name_) for shape in shapes)
+    assert profiles.unsafe_shown(screen, lines) and not profiles.dialog_shown(screen, lines)
+    for name_ in ("xorc_idle.txt", "xorc_working.txt", "xorc_typed.txt", "xorc_after_bang.txt", "xorc_bang_done.txt"):
+        assert not _xorc_refused(_xorc_lines(name_))
 
 
 def test_an_xorc_multi_line_entry_fills_the_box_with_prompt_rows():
@@ -355,6 +368,7 @@ def test_the_xorc_dialog_prompt_row_is_not_the_input_box():
     assert any("> [y]" in line for line in lines)
     assert not any(profile.screen.frame.pattern.match(line) for line in lines)
     assert _xorc_box(lines) == []
+    assert _xorc_refused(lines)
     assert not any(shape.match(line) for line in lines for shape in profile.screen.idle)
 
 
@@ -367,8 +381,43 @@ def test_a_dialog_above_the_xorc_input_box_does_not_hide_an_empty_box():
 
 
 def test_xorc_readiness_does_not_depend_on_the_status_label():
-    """A new status label while xorc is ready changes nothing, and no shape names a label."""
+    """A new status label while xorc is ready changes nothing; only the dialog label WAIT is named."""
     lines = [line.replace("[REDY]", "[NEXT]") for line in _xorc_lines("xorc_idle.txt")]
     assert lines != _xorc_lines("xorc_idle.txt") and _xorc_reads_empty(lines)
     shapes = " ".join(label for label, _ in _shapes(profiles.load_profiles()["xorc"]))
-    assert not any(word in shapes for word in ("REDY", "WORK", "STRM", "WAIT"))
+    assert not any(word in shapes for word in ("REDY", "WORK", "STRM"))
+
+
+def test_an_xorc_status_row_ending_in_wait_refuses_the_send():
+    """A dialog shows as [WAIT] at the end of the status row in the last rows; the whole-screen shapes stay quiet."""
+    lines = _xorc_lines("xorc_dialog.txt")
+    screen = profiles.load_profiles()["xorc"].screen
+    assert profiles.dialog_shown(screen, lines) and not profiles.unsafe_shown(screen, lines)
+    assert any(line.rstrip().endswith("[WAIT]") for line in lines[-4:])
+
+
+@pytest.mark.parametrize("name", ["xorc_idle.txt", "xorc_after_bang.txt"])
+def test_a_stale_xorc_dialog_with_its_wait_row_higher_up_is_not_refused(name):
+    """The whole dialog screen, its [WAIT] status row included, above a ready screen does not refuse the send."""
+    screen = profiles.load_profiles()["xorc"].screen
+    stale = _xorc_lines("xorc_dialog.txt")
+    lines = stale + _xorc_lines(name)
+    assert any(line.rstrip().endswith("[WAIT]") for line in stale)
+    assert not profiles.dialog_shown(screen, lines) and not _xorc_refused(lines)
+    # Control: matched over the whole screen, the same lines would refuse, so the last-rows scope is what spares them.
+    assert any(shape.match(line) for line in lines for shape in screen.dialog)
+
+
+def test_the_dialog_scope_is_the_last_three_non_blank_lines():
+    """A dialog sign two rows above the end counts, and a sign four non-blank rows above does not."""
+    screen = profiles.load_profiles()["xorc"].screen
+    sign = next(line for line in _xorc_lines("xorc_dialog.txt") if line.rstrip().endswith("[WAIT]"))
+    assert profiles.dialog_shown(screen, [sign, "", "a", "b", ""])
+    assert not profiles.dialog_shown(screen, [sign, "", "a", "b", "c"])
+
+
+def test_a_wait_word_outside_the_status_row_is_not_a_dialog():
+    """The label counts only at the end of the status row, not in text or mid-row."""
+    shapes = profiles.load_profiles()["xorc"].screen.dialog
+    for line in ("say [WAIT] now", "🔷| session: a | persona: default | [WAIT] | ctx: 1%", "[WAIT]"):
+        assert not any(shape.match(line) for shape in shapes)
