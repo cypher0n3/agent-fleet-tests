@@ -27,7 +27,57 @@ Feature: Pi plugin
     Given a session in an agent's folder
     When the session compacts
     Then kickoff runs once
-    And the agent receives its output at the end of the turn in which the compaction was seen
+    And the agent receives its output
+
+  @R-PI-017
+  Scenario: A compaction in the middle of a run delivers with the next request
+    Given a session in an agent's folder
+    And the agent is in the middle of a run
+    When the session compacts
+    Then the agent receives the kickoff output with its next request
+
+  @R-PI-018
+  Scenario: A compaction after the agent finished holds the output for the next prompt
+    Given a session in an agent's folder
+    And the agent has finished
+    When the session compacts
+    Then the agent receives the kickoff output with the next prompt
+
+  @R-PI-020
+  Scenario: A compaction after the agent finished starts no extra turn
+    Given a session in an agent's folder
+    And the agent has finished
+    When the session compacts
+    Then no extra turn starts
+
+  @R-PI-015
+  Scenario: Returning to an earlier point runs kickoff when the branch has none after its latest compaction
+    Given a session in an agent's folder
+    And the session has compacted
+    And the current branch has no kickoff after its latest compaction
+    When the user returns to an earlier point with "/tree"
+    Then kickoff runs once
+
+  @R-PI-015
+  Scenario: A branch that already has kickoff after its latest compaction runs none
+    Given a session in an agent's folder
+    And the current branch has a kickoff after its latest compaction
+    When the user returns to an earlier point with "/tree" on that branch
+    Then kickoff does not run
+
+  @R-PI-016
+  Scenario: A reload does not repeat kickoff
+    Given a session in an agent's folder
+    And kickoff has run on the current branch
+    When the session is reloaded
+    Then kickoff does not run
+
+  @R-PI-019
+  Scenario: A session that is not saved gets no kickoff
+    Given a session in an agent's folder started with "--no-session"
+    When the session starts
+    Then kickoff does not run
+    And the agent receives no kickoff message
 
   @R-PI-010
   Scenario: Kickoff that exits 1 still gives the agent its output
@@ -151,3 +201,47 @@ Feature: Pi plugin
     Then the links made in that run are removed
     And no other entry in the skills folder changes
     And the user is told that the link of "herdr" failed
+
+  @R-PI-013
+  Scenario: Only the plugin's own links present adds the missing ones
+    Given a skills folder holding links to the package's copies of three suite skills
+    And the other three suite skills are absent
+    When the plugin starts
+    Then the three missing skills are linked
+    And the three existing links are unchanged
+    And the user is told
+
+  @R-PI-013 @R-PI-006
+  Scenario: A link to another target is not the plugin's own
+    Given a skills folder holding a link to the package's copy of "herdr"
+    And a link named "work-log" pointing outside the package
+    When the plugin starts
+    Then no skill is linked
+    And every existing entry is unchanged
+    And the user is told which skills are missing
+
+  @R-PI-014
+  Scenario: A link another process made first with the same target counts as success
+    Given a skills folder holding none of the six suite skills
+    And another process makes the link "herdr" with the same target just before the plugin links it
+    When the plugin starts
+    Then the link of "herdr" counts as success
+    And the plugin reports no failure
+
+  @R-PI-014
+  Scenario: An entry another process made first with another target is a failure
+    Given a skills folder holding none of the six suite skills
+    And another process makes "herdr" with another target just before the plugin links it
+    When the plugin starts
+    Then the link of "herdr" fails
+    And the entry made by the other process is unchanged
+
+  @R-PI-021
+  Scenario: A link another process made first survives a later failure
+    Given a skills folder holding none of the six suite skills
+    And another process makes the link "agent-fleet" with the same target just before the plugin links it
+    And the link of "work-log" fails
+    When the plugin starts
+    Then the links the plugin made in that run are removed
+    And the link "agent-fleet" made by the other process remains
+    And the user is told that the link of "work-log" failed
