@@ -309,3 +309,32 @@ def when_read_switch(context):
 def then_switch_is_kind(context):
     """Herdr's own name for an agent program is the kind switch."""
     assert context["read_switch"] == "--kind"
+
+
+@given("a record with an optional field that has no value")
+def given_optional_unset(context):
+    """A record whose optional note is unset."""
+    context["record"] = {"title": "a", "note": None}
+
+
+@then("the field is absent from the file")
+def then_field_absent(context):
+    """The stored form has no note key, and no key holds null."""
+    stored = ids.omit_unset(context["record"])
+    assert "note" not in stored
+    assert stored["title"] == "a"
+    assert all(value is not None for value in stored.values())
+
+
+@given("a record whose count could be derived from its items")
+def given_derivable_count(context):
+    """A record that carries its items and a count the items give."""
+    context["record"] = {"items": ["a", "b"], "count": 2}
+
+
+@then("the file holds no count field")
+def then_no_count(context):
+    """The stored form drops the derived count and keeps the items."""
+    stored = ids.drop_derived(context["record"], frozenset({"count"}))
+    assert "count" not in stored
+    assert stored["items"] == ["a", "b"]

@@ -1,8 +1,7 @@
 """Ids, counters, citations, and the stored address form (R-LIB-013, R-LIB-014, R-LIB-015).
 
 The scenarios of features/lib/file_envelope.feature that carry those ids run through steps/l10.py.
-"When a tool writes the record" is already defined by the stored-time steps, so the two scenarios that
-share that sentence are covered here by the unit tests of the same behavior.
+"When a tool writes the record" is defined by steps/l02.py, which is loaded as a plugin here.
 """
 
 import importlib
@@ -16,7 +15,7 @@ ids = importlib.import_module("agent_fleet_lib.ids")
 yaml_subset = importlib.import_module("agent_fleet_lib.yaml_subset")
 
 FEATURE = "lib/file_envelope.feature"
-pytest_plugins = ["tests.lib.steps.l10"]
+pytest_plugins = ["tests.lib.steps.l02", "tests.lib.steps.l10"]
 
 
 @scenario(FEATURE, "Identities resolve to the stored name@fleet form in lowercase")
@@ -32,6 +31,16 @@ def test_an_unresolvable_fleet_is_a_usage_error():
 @scenario(FEATURE, "A counter field holds quoted hex digits and starts at 00")
 def test_a_counter_field_holds_quoted_hex_and_starts_at_00():
     """R-LIB-013: the first counter is the quoted string 00."""
+
+
+@scenario(FEATURE, "A field that holds no value is absent and never null")
+def test_a_field_that_holds_no_value_is_absent():
+    """R-LIB-013: an unset optional field is not written."""
+
+
+@scenario(FEATURE, "Derived fields are not stored")
+def test_derived_fields_are_not_stored():
+    """R-LIB-013: a count that the items give is not written."""
 
 
 @scenario(FEATURE, "A typed reference is a record")
@@ -384,3 +393,30 @@ def test_load_definitions_reads_a_folder_and_skips_what_it_cannot_read(tmp_path)
         address.load_definitions(tmp_path / "reviewer.md")
     with pytest.raises(ValueError):
         address.load_definitions("folder")
+
+
+def _cycle():
+    """Return a record that holds itself."""
+    record = {"a": 1}
+    record["self"] = record
+    return record
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        [{("a", "b"): 1}],
+        [{1: "x"}],
+        [{"nested": {2: "x"}}],
+        [{"rows": [{"ok": 1}, {3: "x"}]}],
+        [{"s": {1, 2}}],
+        [_cycle()],
+        [{"n": float("nan")}],
+        [{"n": float("inf")}],
+    ],
+    ids=["tuple-key", "int-key", "nested-int-key", "key-in-list", "set-value", "cycle", "nan", "infinity"],
+)
+def test_ndjson_rejects_what_json_cannot_hold_as_written(records):
+    """R-LIB-013: a non-text key or a non-JSON value is a ValueError, never a changed or invalid line."""
+    with pytest.raises(ValueError, match="ndjson"):
+        ids.ndjson(records)
