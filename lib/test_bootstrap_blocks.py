@@ -180,17 +180,17 @@ def test_the_bootstrap_puts_the_library_scripts_first(tmp_path, monkeypatch):
     assert path[0] == str(tmp_path / "agent-fleet-lib" / "scripts")
 
 
-def test_the_bootstrap_without_the_library_exits_13_with_the_record(tmp_path, monkeypatch, capsys):
+def test_the_bootstrap_without_the_library_exits_13_with_the_record(monkeypatch, capsys):
     """With no library the bootstrap prints its own record and exits 13.
 
-    The asset is copied into a folder with no library beside it, so the lookup finds no SKILL.md.
+    The asset itself runs, so its lines count, with the lookup finding no SKILL.md.
     """
-    copy = tmp_path / "herdr" / "scripts" / "tool.py"
-    copy.parent.mkdir(parents=True)
-    copy.write_text(ASSET.read_text(encoding="utf-8"), encoding="utf-8")
     monkeypatch.setattr(sys, "path", list(sys.path))
+    real_is_file = Path.is_file
+    # Faked because the asset always sits beside the real library, so no real path can make the lookup find none.
+    monkeypatch.setattr(Path, "is_file", lambda self: self.name != "SKILL.md" and real_is_file(self))
     with pytest.raises(SystemExit) as caught:
-        runpy.run_path(str(copy))
+        runpy.run_path(str(ASSET))
     assert caught.value.code == 13
     out = capsys.readouterr().out
     assert out.splitlines()[:2] == ["error:", "  code: lib_missing"]
@@ -206,3 +206,10 @@ def test_the_markers_equal_the_ones_of_the_duplicate_code_plugin():
     assert (plugin.BEGIN, plugin.END) == (blocks.BEGIN, blocks.END)
     assert blocks.render_block(SOURCE).splitlines()[0] == plugin.BEGIN
     assert plugin.blank_generated_block(blocks.render_block(SOURCE).splitlines()) == [""] * 4
+
+
+def test_a_skill_folder_without_scripts_has_no_tools(tmp_path):
+    """A skill folder that holds a SKILL.md but no scripts folder adds no tool."""
+    (tmp_path / "herdr").mkdir()
+    (tmp_path / "herdr" / "SKILL.md").write_text("skill")
+    assert not blocks.tool_files(tmp_path)

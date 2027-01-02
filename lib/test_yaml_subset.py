@@ -96,6 +96,8 @@ def test_anchor_is_rejected_with_its_line():
     ("a: hello\n  world\n", "unexpected content"),
     ('"key" : 1\n', "expected"),
     ("key:value\n", "expected"),
+    ("a # b: 1\n", "expected"),
+    ("a: 1\nb # c: 2\n", "expected"),
     ("[1, 2]\n", "expected"),
 ])
 def test_outside_the_subset_names_the_line(text, fragment):
