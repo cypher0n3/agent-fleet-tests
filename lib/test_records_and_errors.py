@@ -374,3 +374,11 @@ def test_scenario_service_log_line():
 @scenario(FEATURE, "A check report is a document")
 def test_scenario_check_report_is_a_document():
     """Run the scenario."""
+
+
+@pytest.mark.parametrize("code", sorted(errors.BY_CODE))
+def test_a_plain_error_takes_its_exit_and_retryable_flag_from_the_table(code):
+    """Every code's error reports the exit status and retryable flag that the closed table gives it."""
+    error = errors.FleetError(code)
+    assert error.exit_code == errors.BY_CODE[code]["exit"]
+    assert error.retryable == errors.BY_CODE[code]["retryable"]
