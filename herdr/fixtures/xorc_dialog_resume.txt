@@ -1,0 +1,52 @@
+ · [approved] run_command: execute  shell script (12 bytes, 1 lines)
+
+⚠ Approved by user
+
+ · [result] run_command: status=exited exit=0 signal=null stdout=0B stderr=0B
+
+ The command ended. Nothing else to do.
+
+ yRUNCMD remove build
+
+ I will list the project files first.
+
+ · [tool] run_command(description=Remove the build folder, script=rm -rf build)
+
+ · [approved] run_command: execute  shell script (12 bytes, 1 lines)
+
+⚠ Approved by user
+
+ · [result] run_command: status=exited exit=0 signal=null stdout=0B stderr=0B
+
+ The command ended. Nothing else to do.
+
+ RUNCMD remove build
+
+ I will list the project files first.
+
+ · [tool] run_command(description=Remove the build folder, script=rm -rf build)
+
+ · [denied] run_command: execute  shell script (12 bytes, 1 lines)
+
+⚠ Denied by user
+
+ · [result] [error] run_command: run_command: user denied approval (handler_returned_error)
+
+ The command ended. Nothing else to do.
+
+ CMD remove build
+
+ This is a demo answer. It arrives in small pieces so a screen can be taken while it works.
+
+ yn/resume
+
+ This is a demo answer. It arrives in small pieces so a screen can be taken while it works.
+────────────────────────────────────────────────────────────────────────────────
+→ 1e5d98b0                              Demo thread — 2027-01-02 04:49
+  6e4672ff                              Demo thread — 2027-01-02 04:46
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> /resume
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+↑↓ history · Alt+Enter ⏎ · Enter steer · Ctrl+Enter queue · /command · $skill · @file · ! shell · !! attach · Ctrl+T thinking · Ctrl+O tool output · Ctrl+C
+🔷| session: 1e5d98b0 | project: project       | persona: default       | manual | ctx: 0%  | [REDY]
+  | model: default demo-model@demo | title: Demo thread

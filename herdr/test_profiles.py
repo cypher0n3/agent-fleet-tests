@@ -32,10 +32,13 @@ CAPTURES = {
     "grok_named_typed.txt", "grok_named_working.txt", "grok_narrow_typed.txt", "grok_narrow_welcome.txt",
     "grok_narrow_working.txt", "grok_queued.txt", "grok_resume_ready.txt", "grok_typed.txt", "grok_welcome.txt",
     "grok_working.txt", "pi_idle.txt", "pi_live_idle.txt", "pi_live_typed.txt", "pi_retrying.txt", "pi_working.txt",
+    "xorc_dialog.txt", "xorc_dialog_resume.txt", "xorc_idle.txt", "xorc_multiline.txt", "xorc_narrow_idle.txt",
+    "xorc_narrow_typed.txt", "xorc_queued.txt", "xorc_queued_two.txt", "xorc_typed.txt", "xorc_welcome.txt",
+    "xorc_working.txt",
 }
 STEER = {
     "claude": "none_verified", "codex": "enter", "cursor": "enter_then_enter", "agy": "none_verified",
-    "pi": "enter", "grok": "none_verified",
+    "pi": "enter", "grok": "none_verified", "xorc": "enter",
 }
 
 
@@ -79,10 +82,10 @@ def test_the_captured_fixtures_are_the_real_agent_screens():
 
 
 def test_the_shipped_profiles_keep_the_observed_shapes():
-    """The table holds the six captured kinds, each with its steer method and its frame or prompt."""
+    """The table holds the seven captured kinds, each with its steer method and its frame or prompt."""
     loaded = profiles.load_profiles()
     assert set(loaded) == set(STEER)
-    assert profiles.profile_for("xorc", None) is None
+    assert profiles.profile_for("missing", None) is None
     for name, steer in STEER.items():
         profile = loaded[name]
         assert profile.name == name and profile.steer == steer and not profile.names_signal()
@@ -285,3 +288,76 @@ def test_every_shape_of_a_profile_matches_a_line_in_its_captures(kind):
     unseen = [label for label, shape in _shapes(profiles.load_profiles()[kind])
               if not any(shape.match(line) for line in lines)]
     assert not unseen
+
+
+def _xorc_lines(name):
+    return (FIXTURES / name).read_text(encoding="utf-8").splitlines()
+
+
+def _xorc_box(lines):
+    """The rows between the last two frame rules of `lines`, or none when fewer than two rules show."""
+    rule = profiles.load_profiles()["xorc"].screen.frame.pattern
+    rules = [index for index, line in enumerate(lines) if rule.match(line)]
+    return lines[rules[-2] + 1:rules[-1]] if len(rules) >= 2 else []
+
+
+def _xorc_reads_empty(lines):
+    shapes = profiles.load_profiles()["xorc"].screen.idle
+    box = _xorc_box(lines)
+    return len(box) == 1 and any(shape.match(box[0]) for shape in shapes)
+
+
+@pytest.mark.parametrize("name", [
+    "xorc_idle.txt", "xorc_welcome.txt", "xorc_narrow_idle.txt", "xorc_working.txt", "xorc_queued.txt",
+    "xorc_queued_two.txt"])
+def test_an_xorc_screen_with_a_bare_prompt_row_reads_empty(name):
+    """Ready, welcome, narrow, working, and queued screens show a box of one row that is only the prompt."""
+    assert _xorc_reads_empty(_xorc_lines(name))
+
+
+@pytest.mark.parametrize("name", [
+    "xorc_typed.txt", "xorc_narrow_typed.txt", "xorc_multiline.txt", "xorc_dialog_resume.txt", "xorc_dialog.txt"])
+def test_an_xorc_screen_with_typed_text_or_a_dialog_does_not_read_empty(name):
+    """Typed text, every row of a multi-line entry, and a dialog with no input box are never empty."""
+    assert not _xorc_reads_empty(_xorc_lines(name))
+
+
+def test_an_xorc_multi_line_entry_fills_the_box_with_prompt_rows():
+    """Every row of a multi-line entry starts with the prompt, and the box holds more than one row."""
+    box = _xorc_box(_xorc_lines("xorc_multiline.txt"))
+    assert len(box) == 2 and all(row.startswith("> ") for row in box)
+
+
+@pytest.mark.parametrize("row", ["!", "! ls", "!ls", "!! attach", "> !ls", ">!", "> x"])
+def test_any_content_after_the_xorc_prompt_makes_the_box_not_empty(row):
+    """Shell-mode text starting with `!` is typed text; no capture shows it, so the rule is any content."""
+    lines = _xorc_lines("xorc_idle.txt")
+    box = _xorc_box(lines)
+    assert len(box) == 1
+    lines[lines.index(box[0])] = row
+    assert not _xorc_reads_empty(lines)
+
+
+def test_the_xorc_dialog_prompt_row_is_not_the_input_box():
+    """The dialog's `> [y]` row sits in a corner-drawn box, so it is no input box and no frame rule."""
+    profile = profiles.load_profiles()["xorc"]
+    lines = _xorc_lines("xorc_dialog.txt")
+    assert any("> [y]" in line for line in lines)
+    assert not any(profile.screen.frame.pattern.match(line) for line in lines)
+    assert not any(shape.match(line) for line in lines for shape in profile.screen.idle)
+
+
+def test_a_dialog_above_the_xorc_input_box_does_not_hide_an_empty_box():
+    """The box comes from the last two rules, so a dialog anywhere above them changes nothing."""
+    dialog = [line for line in _xorc_lines("xorc_dialog.txt") if line.startswith(("┌", "│", "└"))]
+    assert dialog
+    assert _xorc_reads_empty(dialog + _xorc_lines("xorc_idle.txt"))
+    assert not _xorc_reads_empty(dialog + _xorc_lines("xorc_typed.txt"))
+
+
+def test_xorc_readiness_does_not_depend_on_the_status_label():
+    """A new status label while xorc is ready changes nothing, and no shape names a label."""
+    lines = [line.replace("[REDY]", "[NEXT]") for line in _xorc_lines("xorc_idle.txt")]
+    assert lines != _xorc_lines("xorc_idle.txt") and _xorc_reads_empty(lines)
+    shapes = " ".join(label for label, _ in _shapes(profiles.load_profiles()["xorc"]))
+    assert not any(word in shapes for word in ("REDY", "WORK", "STRM", "WAIT"))

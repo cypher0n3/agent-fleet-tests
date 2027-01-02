@@ -1,0 +1,52 @@
+ · [info] /scrollback dump: write transcript to terminal scrollback; also written on exit.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+↑↓ scroll · Ctrl+↑↓ history · Alt+Enter ⏎ · Enter steer · Ctrl+Enter queue · /command · $skill · @file · ! shell · !! attach · Ctrl+T thinking · Ctrl+O tool output
+ · Ctrl+C
+🔷| session: 1e5d98b0 | project: project       | persona: default       | manual | ctx: 0%  | [REDY]
+  | model: default demo-model@demo | title: (unset)

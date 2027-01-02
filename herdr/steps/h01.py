@@ -34,11 +34,13 @@ EMPTY_CAPTURES = {
     "cursor": ("cursor_steady_57cols.txt",),
     "grok": ("grok_idle.txt", "grok_named_idle.txt", "grok_launch_ready.txt", "grok_welcome.txt"),
     "pi": ("pi_idle.txt", "pi_live_idle.txt"),
+    "xorc": ("xorc_idle.txt", "xorc_welcome.txt", "xorc_narrow_idle.txt", "xorc_working.txt", "xorc_queued.txt"),
 }
 TYPED_CAPTURES = {
     "claude": ("claude_typed.ansi", "claude_live_typed.ansi", "claude_typed_after_suggestion.ansi"),
     "grok": ("grok_typed.txt", "grok_named_typed.txt", "grok_narrow_typed.txt"),
     "pi": ("pi_live_typed.txt",),
+    "xorc": ("xorc_typed.txt", "xorc_narrow_typed.txt", "xorc_multiline.txt", "xorc_dialog_resume.txt"),
 }
 UNSAFE_CAPTURES = {"grok": ("grok_queued.txt",)}
 

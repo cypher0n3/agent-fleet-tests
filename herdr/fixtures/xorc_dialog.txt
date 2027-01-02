@@ -1,0 +1,52 @@
+
+ I will list the project files first.
+
+ 2 events · · [tool] run_command(command=ls -la, description=List the project files) · · [result] [error] run_command: run_command: ambiguous_process_input: supply script
+ for a shell comm... (handler_returned_error)
+
+ The command ended. Nothing else to do.
+
+ RUNCMD list the files again
+
+ I will list the project files first.
+
+ · [tool] run_command(description=List the project files, script=ls -la)
+
+⚠ Approval allowed
+
+ · [result] run_command: status=exited exit=0 signal=null stdout=233B stderr=0B
+
+ The command ended. Nothing else to do.
+
+ RUNCMD make a notes file
+
+ I will list the project files first.
+
+ · [tool] run_command(description=Create an empty notes..., script=touch notes.txt)
+
+⚠ Approval allowed
+
+ · [result] run_command: status=exited exit=0 signal=null stdout=0B stderr=0B
+
+ The command ended. Nothing else to do.
+
+ RUNCMD remove build
+
+ I will list the project files first.
+
+ · [tool] run_command(description=Remove the build folder, script=rm -rf build)
+┌─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ [AWAITING APPROVAL] approval: run_command: execute  shell script (12 bytes, 1 lines)                                                                                    │
+│ Item 1/23: Shell script | lines 1-1/1                                                                                                                                   │
+│ rm -rf build                                                                                                                                                            │
+│ Review: w wrap:off  j/k or PgUp/PgDn lines  ←→ items                                                                                                                    │
+│ Actions: ↑/↓ select · Enter confirm                                                                                                                                     │
+│ > [y] approve once                                                                                                                                                      │
+│   [s] approve for this session                                                                                                                                          │
+│   [p] approve for this project                                                                                                                                          │
+│   [g] approve globally                                                                                                                                                  │
+│   [t] deny and steer                                                                                                                                                    │
+│   [n] deny                                                                                                                                                              │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+⏳| session: 1e5d98b0 | project: project       | persona: default       | manual | ctx: 33% | [WAIT]
+  | model: default demo-model@demo | title: Demo thread
