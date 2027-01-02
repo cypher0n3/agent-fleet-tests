@@ -270,6 +270,20 @@ def test_an_ambiguous_edge_needs_an_event_and_a_wrong_event_is_refused():
         machine.check("b", "b", event="go")
 
 
+def test_a_wrong_event_on_a_guarded_only_edge_is_refused():
+    """A named event must match the guarded edge too, and the refusal lists its event (R-LIB-060)."""
+    machine = _joined()
+    with pytest.raises(MachineError) as wrong:
+        machine.check("b", "a", guard="reopen", event="bogus")
+    assert wrong.value.record()["events"] == ["reopen"]
+    assert wrong.value.record()["code"] == "transition_refused"
+    item = {"state": "b"}
+    with pytest.raises(MachineError):
+        machine.transition(item, "a", guard="reopen", event="bogus")
+    assert item == {"state": "b"}
+    assert machine.check("b", "a", guard="reopen", event="reopen").event == "reopen"
+
+
 def test_exit_follows_whether_a_later_call_can_reach_the_state():
     """Exit 10 when a guard or a later state can reach the request, and 1 when nothing can (R-LIB-060)."""
     guarded = _line(
