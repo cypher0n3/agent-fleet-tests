@@ -40,3 +40,9 @@ def test_full_library_recipe_checks_every_shipped_scripts_folder():
                            check=True, timeout=30).stdout
     assert "*/SKILL.md" in shown and "/scripts" in shown
     assert "exit 0" not in shown
+
+
+def test_state_machine_module_passes_the_recipe():
+    """R-LIB-071: machine.py, whose methods raise MachineError, passes check-crosshair with no counterexample."""
+    outcome = run_recipe(ROOT / "agent-fleet-lib" / "scripts" / "agent_fleet_lib" / "machine.py")
+    assert not outcome.returncode, outcome.stdout + outcome.stderr

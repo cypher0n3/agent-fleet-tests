@@ -77,6 +77,8 @@ def test_a_broken_table_is_rejected():
         (("sample", ("a", "b"), ("b",), (("a", "b", "go"),)), {}, "a rule is sources"),
         (("sample", ("a", "b"), ("b",), (("a", ("b",), "go", False),)), {}, "lists sources and targets"),
         (("sample", ("a", "b"), ("b",), ((("a",), "b", "go", False),)), {}, "lists sources and targets"),
+        (("sample", ("a", "b"), ("b",), ((("a", 1), ("b",), "go", False),)), {}, "lists sources and targets"),
+        (("sample", ("a", "b"), ("b",), ((("a",), (None,), "go", False),)), {}, "lists sources and targets"),
         (("sample", ("a", "b"), ("b",), ((("a",), ("b",), 1, False),)), {}, "names an event"),
         (("sample", ("a", "b"), ("b",), ((("a",), ("b",), "", False),)), {}, "names an event"),
         (("sample", ("a", "b"), ("b",), ((("a",), ("b",), "go", 1),)), {}, "names an event"),
