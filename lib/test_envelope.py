@@ -516,3 +516,104 @@ def test_a_folder_is_not_a_file_to_write(tmp_path):
     with pytest.raises(ValueError):
         envelope.save(tmp_path, CONFIG, {"fleet": "demo"}, TOOL)
     assert not list(tmp_path.iterdir())
+
+
+LEAD = f"\ufeff# lead\n--- # opens\n# first\nschema: 1\nkind: {MESSAGE}\nfrom: captain@demo  # who\nsent: '{SENT}'\n"
+
+
+def test_an_update_changes_only_the_fields_it_sets_and_keeps_comments_markers_and_bom(tmp_path):
+    """R-LIB-010: comments, marker text, and the BOM around a message's front matter survive an update."""
+    raw = LEAD + "--- # closes\n" + BODY
+    path = tmp_path / "message.md"
+    path.write_bytes(raw.encode("utf-8"))
+
+    def _change(document):
+        document["subject"] = "Review"
+
+    envelope.update(path, MESSAGE, _change)
+    expected = LEAD + "subject: Review\n--- # closes\n" + BODY
+    assert path.read_bytes() == expected.encode("utf-8")
+
+
+def test_an_update_keeps_crlf_line_ends_in_the_front_matter_and_the_body(tmp_path):
+    """R-LIB-010: a message written with CRLF keeps CRLF after an update, in the block and in the body."""
+    front = _message().replace("\n", "\r\n")
+    body = "line one\r\nline two\r\n"
+    path = tmp_path / "message.md"
+    path.write_bytes(f"---\r\n{front}---\r\n{body}".encode("utf-8"))
+
+    def _change(document):
+        document["subject"] = "Review"
+
+    envelope.update(path, MESSAGE, _change)
+    expected = f"---\r\n{front}subject: Review\r\n---\r\n{body}"
+    assert path.read_bytes() == expected.encode("utf-8")
+
+
+def test_an_update_of_a_yaml_file_keeps_its_comments(tmp_path):
+    """R-LIB-010, R-LIB-054: a YAML update keeps comments and adds no second tool header."""
+    path = tmp_path / "config.yaml"
+    envelope.save(path, CONFIG, {"fleet": "one", "paths": {"todos": "t.yaml"}}, TOOL)
+    text = path.read_text(encoding="utf-8").replace("paths:", "# where things live\npaths:")
+    path.write_text(text, encoding="utf-8")
+
+    def _change(document):
+        document["fleet"] = "two"
+
+    envelope.update(path, CONFIG, _change, TOOL)
+    after = path.read_text(encoding="utf-8")
+    assert after == text.replace("fleet: one", "fleet: two")
+    assert after.count("AI Agents") == 1
+
+
+def test_an_update_may_not_change_schema_or_kind(tmp_path):
+    """R-LIB-010: a change that alters the envelope fields is refused and the file is unchanged."""
+    path = _write(tmp_path / "message.md", f"---\n{_message()}---\n{BODY}")
+    before = path.read_bytes()
+
+    def _change(document):
+        document["kind"] = CONFIG
+
+    with pytest.raises(ValueError):
+        envelope.update(path, MESSAGE, _change)
+    assert path.read_bytes() == before
+
+
+def test_front_text_joins_written_yaml_and_body_between_markers():
+    """R-LIB-010: the file text is the marker, the YAML, the marker, then the body unchanged."""
+    assert envelope.front_text("a: 1\n", "body\r\n") == "---\na: 1\n---\nbody\r\n"
+
+
+def test_front_layout_keeps_every_part_of_the_file():
+    """R-LIB-010: the layout splits a file into opening, block, closing marker line, and body, and loses nothing."""
+    raw = "\ufeff# lead\n--- # a\nk: 1\n--- # b\nbody\n"
+    parts = file_check.front_layout(raw)
+    assert parts == ("\ufeff# lead\n--- # a\n", "k: 1\n", "--- # b\n", "body\n")
+    assert "".join(parts) == raw
+    assert file_check.front_layout("k: 1\n") is None
+
+
+def test_an_update_of_a_message_without_markers_writes_front_matter(tmp_path):
+    """R-LIB-010: a message held as bare YAML is written back as front matter with an empty body."""
+    path = _write(tmp_path / "message.md", _message())
+
+    def _change(document):
+        document["subject"] = "Review"
+
+    envelope.update(path, MESSAGE, _change)
+    assert path.read_text(encoding="utf-8") == f"---\n{_message()}subject: Review\n---\n"
+
+
+def test_an_update_that_sets_a_field_to_none_removes_it_at_any_depth(tmp_path):
+    """R-LIB-010: a field that holds no value is absent, so setting None drops the key."""
+    path = tmp_path / "config.yaml"
+    envelope.save(path, CONFIG, {"fleet": "one", "host_load": {"heavy_run_lock": True, "min_free_gb": 2}}, TOOL)
+
+    def _change(document):
+        document["fleet"] = None
+        document["host_load"]["min_free_gb"] = None
+
+    updated = envelope.update(path, CONFIG, _change, TOOL)
+    assert "fleet" not in updated and "min_free_gb" not in updated["host_load"]
+    text = path.read_text(encoding="utf-8")
+    assert "\nfleet:" not in text and "min_free_gb" not in text and "heavy_run_lock: true" in text
