@@ -191,3 +191,9 @@ def test_a_non_string_skill_name_is_refused(tmp_path):
     tool = _tool(tmp_path / "skills")
     with pytest.raises(ValueError):
         skill_loader.require_skill(None, tool)
+
+
+def test_a_tool_file_too_shallow_for_a_skills_root_is_a_value_error():
+    """A tool file fewer than three folders deep has no skills root, so the call is refused."""
+    with pytest.raises(ValueError):
+        skill_loader.require_skill("x", "/a.py")
