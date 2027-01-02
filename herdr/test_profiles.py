@@ -38,7 +38,7 @@ CAPTURES = {
 }
 STEER = {
     "claude": "none_verified", "codex": "enter", "cursor": "enter_then_enter", "agy": "none_verified",
-    "pi": "enter", "grok": "none_verified", "xorc": "enter",
+    "pi": "enter", "grok": "none_verified", "xorc": "none_verified",
 }
 
 
@@ -308,8 +308,7 @@ def _xorc_reads_empty(lines):
 
 
 @pytest.mark.parametrize("name", [
-    "xorc_idle.txt", "xorc_welcome.txt", "xorc_narrow_idle.txt", "xorc_working.txt", "xorc_queued.txt",
-    "xorc_queued_two.txt"])
+    "xorc_idle.txt", "xorc_welcome.txt", "xorc_narrow_idle.txt", "xorc_working.txt"])
 def test_an_xorc_screen_with_a_bare_prompt_row_reads_empty(name):
     """Ready, welcome, narrow, working, and queued screens show a box of one row that is only the prompt."""
     assert _xorc_reads_empty(_xorc_lines(name))
@@ -320,6 +319,17 @@ def test_an_xorc_screen_with_a_bare_prompt_row_reads_empty(name):
 def test_an_xorc_screen_with_typed_text_or_a_dialog_does_not_read_empty(name):
     """Typed text, every row of a multi-line entry, and a dialog with no input box are never empty."""
     assert not _xorc_reads_empty(_xorc_lines(name))
+
+
+@pytest.mark.parametrize("name", ["xorc_queued.txt", "xorc_queued_two.txt"])
+def test_an_xorc_screen_with_queued_follow_ups_is_unsafe_though_its_box_is_empty(name):
+    """Queued adjustments refuse as unsafe_submit on every tier, with the prompt row still empty."""
+    lines = _xorc_lines(name)
+    assert _xorc_reads_empty(lines)
+    shapes = profiles.load_profiles()["xorc"].screen.unsafe_submit
+    assert len(shapes) == 2 and all(any(shape.match(line) for line in lines) for shape in shapes)
+    for name_ in ("xorc_idle.txt", "xorc_working.txt", "xorc_typed.txt", "xorc_dialog.txt"):
+        assert not any(shape.match(line) for line in _xorc_lines(name_) for shape in shapes)
 
 
 def test_an_xorc_multi_line_entry_fills_the_box_with_prompt_rows():
@@ -344,6 +354,7 @@ def test_the_xorc_dialog_prompt_row_is_not_the_input_box():
     lines = _xorc_lines("xorc_dialog.txt")
     assert any("> [y]" in line for line in lines)
     assert not any(profile.screen.frame.pattern.match(line) for line in lines)
+    assert _xorc_box(lines) == []
     assert not any(shape.match(line) for line in lines for shape in profile.screen.idle)
 
 
