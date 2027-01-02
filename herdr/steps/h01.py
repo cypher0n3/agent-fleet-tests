@@ -69,8 +69,10 @@ def reads_empty(profile, name):
 
 
 def reads_unsafe(profile, name):
-    """Whether any line of the capture matches an unsafe-submit shape."""
-    return any(shape.match(line) for line in screen_lines(name) for shape in profile.screen.unsafe_submit)
+    """Whether the capture shows an unsafe sign (whole screen) or a dialog sign (last rows), as the engine reads it."""
+    lines = screen_lines(name)
+    module = _profiles()
+    return module.unsafe_shown(profile.screen, lines) or module.dialog_shown(profile.screen, lines)
 
 
 def _pins(kind, profile, fixtures):
