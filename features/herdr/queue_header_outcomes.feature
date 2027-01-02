@@ -579,3 +579,17 @@ Feature: Safe send queue, header, saved messages, and outcomes
     Given an empty target of the kind "xorc"
     When I send "!ls" and then "/model fast" to the target with the standard header
     Then each text sent starts with the standard header
+
+  @R-SEND-033
+  Scenario: A shell send is refused when the box does not start with the shell sign
+    Given an empty target of the kind "xorc" whose box shows the sign ">" after the shell command is pasted
+    When I send the shell command "ls" to the target with the shell switch
+    Then no Enter is pressed
+    And the outcome is "not_sent" with the reason "readback_mismatch"
+
+  @R-SEND-028
+  Scenario: A normal send is not submitted when the box shows a shell sign
+    Given an empty target of the kind "xorc" whose box shows the sign "!" after a normal text is pasted
+    When I send "hello" to the target
+    Then no Enter is pressed
+    And the outcome is "not_sent" with the reason "readback_mismatch"
