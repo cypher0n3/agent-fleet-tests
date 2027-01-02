@@ -1,8 +1,10 @@
 """Steps for the state-machine scenarios (R-LIB-060, R-LIB-063, R-LIB-065).
 
 The scenarios live in features/lib/state_and_derived.feature. Each step uses the shared machine core and
-asserts an observable result: an error record, an unchanged item or file, or a derived note.
+asserts an observable result: an error record, an unchanged item or record, or a derived note.
 """
+
+from copy import deepcopy
 
 from pytest_bdd import given, then, when
 
@@ -34,7 +36,7 @@ def _hold(context, item, requested):
     """Remember the item and the move the when-step will request."""
     context["machine"] = _task()
     context["item"] = item
-    context["before"] = dict(item)
+    context["before"] = deepcopy(item)
     context["requested"] = requested
     context["subject"] = "task"
     context["field"] = "status"
@@ -45,7 +47,7 @@ def _request(context):
     try:
         context["notes"] = context["machine"].transition(
             context["item"], context["requested"], field=context["field"], subject=context["subject"],
-            guard=context.get("guard"), assigns=context.get("assigns"))
+            guard=context.get("guard"), event=context.get("event"), assigns=context.get("assigns"))
         context["error"] = None
         context["result"] = 0
     except (MachineError, UsageError) as error:
@@ -111,17 +113,18 @@ def given_unknown_file(context, tmp_path):
     path = tmp_path / "item.yaml"
     path.write_text("state: not-a-state\n", encoding="utf-8")
     context["path"] = path
-    context["before"] = path.read_bytes()
     context["machine"] = _task()
 
 
 @when("I run a command that reads it")
 def when_read_file(context):
-    """Read the state field and leave the file where it is."""
+    """Load the file into a record, keep a copy, and read the state field from the record."""
     text = context["path"].read_text(encoding="utf-8")
     value = text.split(":", 1)[1].strip()
+    context["record"] = {"state": value}
+    context["before"] = deepcopy(context["record"])
     try:
-        context["machine"].read_state({"state": value}, subject="item")
+        context["machine"].read_state(context["record"], subject="item")
         context["error"] = None
     except MachineError as error:
         context["error"] = error
@@ -144,8 +147,9 @@ def then_names_unknown(context):
 
 @then("the file is unchanged")
 def then_file_unchanged(context):
-    """Reading a bad state writes nothing."""
-    assert context["path"].read_bytes() == context["before"]
+    """Reading a bad state writes nothing to the record the library was given, and it raised."""
+    assert context["error"] is not None
+    assert context["record"] == context["before"]
 
 
 @given("a file whose state field holds a state name in upper case")

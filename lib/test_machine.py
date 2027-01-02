@@ -7,10 +7,11 @@ The stored field is the state. A transition applies the field changes it implies
 import pytest
 from pytest_bdd import scenario
 
+from agent_fleet_lib import machine as machine_module
 from agent_fleet_lib.errors import UsageError
 from agent_fleet_lib.machine import (
-    ABSENT, Effect, Machine, MachineDefinitionError, MachineError, Transition, is_count_or_time, rule,
-    table_defects,
+    ABSENT, Effect, Machine, MachineDefinitionError, MachineError, Transition, is_count_or_time, register,
+    rule, table_defects,
 )
 
 FEATURE = "lib/state_and_derived.feature"
@@ -156,7 +157,7 @@ def test_known_allowed_and_read_state():
 
 
 def test_enter_check_and_the_sorted_event():
-    """Enter names the first state, a check folds case, and two events pick the sorted name (R-LIB-060)."""
+    """Enter names the first state, and a check folds case and takes the named event (R-LIB-060)."""
     machine = _line(
         ("a", "b", "c"), ("c",),
         (
@@ -176,7 +177,7 @@ def test_enter_check_and_the_sorted_event():
         _line().enter("create")
     assert closed.value.exit_code == 1
     assert closed.value.record()["subject"] == "sample"
-    found = machine.check("A", "b", subject="item")
+    found = machine.check("A", "b", subject="item", event="go")
     assert found == Transition("a", "b", "go", False)
     with pytest.raises(MachineError) as unknown:
         machine.check("nope", "b")
@@ -185,13 +186,14 @@ def test_enter_check_and_the_sorted_event():
         machine.check("a", "c")
 
 
-def test_a_refused_transition_folds_case_and_a_success_writes_the_state():
-    """Case is folded before a refusal, and a taken move writes the requested state (R-LIB-060)."""
+def test_a_refusal_writes_nothing_and_a_success_writes_the_state():
+    """A refusal leaves the item as it was, even in case, and a taken move writes the state (R-LIB-060)."""
     machine = _two_step()
-    folded = {"state": "A"}
+    folded = {"state": "A", "log": [{"state": "a"}]}
     with pytest.raises(MachineError) as refused:
         machine.transition(folded, "a")
-    assert folded == {"state": "a"}
+    assert folded == {"state": "A", "log": [{"state": "a"}]}
+    assert refused.value.record()["current"] == "a"
     assert refused.value.exit_code == 1
     unknown = {"state": "nope", "title": "keep"}
     with pytest.raises(MachineError):
@@ -200,6 +202,72 @@ def test_a_refused_transition_folds_case_and_a_success_writes_the_state():
     item = {"state": "a", "title": "keep"}
     assert not machine.transition(item, "b")
     assert item == {"state": "b", "title": "keep"}
+
+
+def test_a_requested_state_is_case_folded_like_the_stored_one():
+    """`Done` is the state `done`, and the stored value takes the table's spelling (R-LIB-060)."""
+    machine = _two_step()
+    item = {"state": "A"}
+    machine.transition(item, "B")
+    assert item == {"state": "b"}
+    assert machine.check("a", "C").target == "c"
+    with pytest.raises(MachineError) as refused:
+        machine.transition({"state": "a"}, "A")
+    assert refused.value.record()["requested"] == "a"
+    with pytest.raises(MachineError) as unknown:
+        machine.transition({"state": "a"}, "Nope")
+    assert unknown.value.record()["requested"] == "Nope"
+
+
+def _joined():
+    """Three events join `a` to `b`, and one guarded event joins `b` to `a`."""
+    return _line(
+        ("a", "b"), ("b",),
+        (rule("a", "b", "move"), rule("a", "b", "go"), rule("a", "b", "end"),
+         rule("b", "a", "reopen", guarded=True)),
+        effects=(Effect(event="go", sets=("by",)),),
+    )
+
+
+def test_an_event_chooses_among_edges_that_join_the_same_states():
+    """The named event picks its edge, and its own effects apply (R-LIB-060, R-LIB-065)."""
+    machine = _joined()
+    item = {"state": "a"}
+    notes = machine.transition(item, "b", event="go", assigns={"by": "ada"})
+    assert item == {"state": "b", "by": "ada"}
+    assert [entry["switch"] for entry in notes] == ["by"]
+    assert machine.check("a", "b", event="end").event == "end"
+    assert machine.check("b", "a", guard="reopen", event="reopen").event == "reopen"
+    single = _two_step()
+    assert single.check("b", "c", event="end").event == "end"
+    assert single.check("b", "c").event == "end"
+
+
+def test_an_ambiguous_edge_needs_an_event_and_a_wrong_event_is_refused():
+    """Several events on one edge refuse without an event, naming them sorted, and write nothing (R-LIB-060)."""
+    machine = _joined()
+    item = {"state": "A"}
+    with pytest.raises(MachineError) as missing:
+        machine.transition(item, "b", subject="item")
+    record = missing.value.record()
+    assert record["code"] == "transition_refused"
+    assert record["events"] == ["end", "go", "move"]
+    assert record["current"] == "a" and record["requested"] == "b"
+    assert missing.value.exit_code == 10
+    with pytest.raises(MachineError) as wrong:
+        machine.transition(item, "b", event="nope")
+    assert wrong.value.record()["events"] == ["end", "go", "move"]
+    assert wrong.value.record()["code"] == "transition_refused"
+    with pytest.raises(MachineError) as single:
+        _two_step().transition(item, "c", event="nope")
+    assert single.value.record()["events"] == ["go"]
+    assert item == {"state": "A"}
+    with pytest.raises(MachineError):
+        machine.check("a", "b")
+    with pytest.raises(MachineError):
+        machine.check("b", "a", event="reopen")
+    with pytest.raises(MachineError):
+        machine.check("b", "b", event="go")
 
 
 def test_exit_follows_whether_a_later_call_can_reach_the_state():
@@ -262,10 +330,14 @@ def test_implied_fields_are_cleared_or_set_and_a_note_reports_each_change():
     replaced = machine.transition(changed, "blocked", field="status", assigns={"blocked_reason": "new"})
     assert replaced[0]["from"] == "old" and replaced[0]["to"] == "new"
     loop = {"status": "blocked", "blocked_reason": "old", "title": "keep"}
-    looped = machine.transition(loop, "blocked", field="status", assigns={"blocked_reason": "new", "title": "drop"})
+    looped = machine.transition(loop, "blocked", field="status", assigns={"blocked_reason": "new"})
     assert loop["blocked_reason"] == "new"
     assert loop["title"] == "keep"
     assert [item["switch"] for item in looped] == ["blocked_reason"]
+    stray = {"status": "blocked", "blocked_reason": "old", "title": "keep"}
+    with pytest.raises(UsageError):
+        machine.transition(stray, "blocked", field="status", assigns={"blocked_reason": "new", "title": "drop"})
+    assert stray == {"status": "blocked", "blocked_reason": "old", "title": "keep"}
     left = {"status": "blocked"}
     assert not machine.transition(left, "pending", field="status")
     assert left == {"status": "pending"}
@@ -312,6 +384,22 @@ def test_a_count_or_a_time_is_not_a_state_name():
     assert spread.allowed("a") == ("a", "b")
     assert rule(("a", "b"), ("b",), "go")[:2] == (("a", "b"), ("b",))
     assert rule("a", "b", "go", True)[3] is True
+
+
+def test_register_fills_only_the_registry_it_is_given(monkeypatch):
+    """Building a machine registers nothing; `register` adds it by name and refuses a second one (R-LIB-060)."""
+    monkeypatch.setattr(machine_module, "PUBLISHED", {})
+    table = _two_step()
+    own: dict = {}
+    assert register(table, own) is table
+    assert register(table, own) is table
+    assert own == {"sample": table}
+    assert not machine_module.PUBLISHED
+    assert register(table, machine_module.PUBLISHED) is table
+    assert machine_module.PUBLISHED == {"sample": table}
+    with pytest.raises(MachineDefinitionError, match="already registered"):
+        register(_line(), own)
+    assert own == {"sample": table}
 
 
 @scenario(FEATURE, "A requested state outside the allowed set is refused and writes nothing")
