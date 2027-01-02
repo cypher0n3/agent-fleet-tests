@@ -9,7 +9,7 @@ Feature: Pi plugin
     And the package lists no skills
     And the package has no runtime dependencies
 
-  @R-PI-002 @R-PI-010 @R-PI-015
+  @R-PI-002 @R-PI-010
   Scenario Outline: Kickoff runs in an agent's folder at session start
     Given a session whose folder is <folder>
     When the session starts
@@ -22,11 +22,12 @@ Feature: Pi plugin
       | agents/+builders/builder1     |
       | agents/builder1/docs          |
 
-  @R-PI-009 @R-PI-015
+  @R-PI-009 @R-PI-010
   Scenario: Kickoff runs once after a compaction
     Given a session in an agent's folder
     When the session compacts
     Then kickoff runs once
+    And the agent receives its output
 
   @R-PI-017
   Scenario: A compaction in the middle of a run delivers with the next request
@@ -36,19 +37,25 @@ Feature: Pi plugin
     Then the agent receives the kickoff output with its next request
 
   @R-PI-018
-  Scenario: A compaction after the agent finished waits for the next prompt
+  Scenario: A compaction after the agent finished holds the output for the next prompt
+    Given a session in an agent's folder
+    And the agent has finished
+    When the session compacts
+    Then the agent receives the kickoff output with the next prompt
+
+  @R-PI-020
+  Scenario: A compaction after the agent finished starts no extra turn
     Given a session in an agent's folder
     And the agent has finished
     When the session compacts
     Then no extra turn starts
-    And the agent receives the kickoff output with the next prompt
 
   @R-PI-015
   Scenario: Returning to an earlier point runs kickoff when the branch has none after its latest compaction
     Given a session in an agent's folder
     And the session has compacted
-    When the user returns to an earlier point with "/tree"
     And the current branch has no kickoff after its latest compaction
+    When the user returns to an earlier point with "/tree"
     Then kickoff runs once
 
   @R-PI-015
@@ -214,17 +221,27 @@ Feature: Pi plugin
     And the user is told which skills are missing
 
   @R-PI-014
-  Scenario: A same-moment link with the same target counts as success
+  Scenario: A link another process made first with the same target counts as success
     Given a skills folder holding none of the six suite skills
-    And another process creates the link "herdr" with the same target at the moment the plugin links it
+    And another process makes the link "herdr" with the same target just before the plugin links it
     When the plugin starts
     Then the link of "herdr" counts as success
     And the plugin reports no failure
 
   @R-PI-014
-  Scenario: A same-moment entry with another target is a failure
+  Scenario: An entry another process made first with another target is a failure
     Given a skills folder holding none of the six suite skills
-    And another process creates "herdr" with another target at the moment the plugin links it
+    And another process makes "herdr" with another target just before the plugin links it
     When the plugin starts
     Then the link of "herdr" fails
     And the entry made by the other process is unchanged
+
+  @R-PI-021
+  Scenario: A link another process made first survives a later failure
+    Given a skills folder holding none of the six suite skills
+    And another process makes the link "agent-fleet" with the same target just before the plugin links it
+    And the link of "work-log" fails
+    When the plugin starts
+    Then the links the plugin made in that run are removed
+    And the link "agent-fleet" made by the other process remains
+    And the user is told that the link of "work-log" failed
