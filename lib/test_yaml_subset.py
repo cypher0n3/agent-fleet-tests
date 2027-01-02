@@ -1,7 +1,6 @@
-"""The YAML subset reader (R-LIB-050, R-LIB-052).
+"""The YAML subset reader and writer (R-LIB-050, R-LIB-052).
 
-Spec: docs/specs/agent-fleet-lib.md, YAML Lite and Schema Lite, the YAML subset.
-Dump and round trip belong to L04. These tests cover `load` only.
+Spec: docs/specs/agent-fleet-lib.md, YAML Lite and Schema Lite, the YAML subset and round trip.
 """
 
 import math
@@ -17,7 +16,7 @@ from agent_fleet_lib import yaml_subset as yaml
 from tests.lib.steps.l03 import yaml_package_importers
 
 FEATURE = "lib/repair_yaml_locks.feature"
-pytest_plugins = ["tests.lib.steps.l03"]
+pytest_plugins = ["tests.lib.steps.l03", "tests.lib.steps.l04"]
 
 
 def _error(text):
@@ -431,3 +430,207 @@ def test_a_file_that_is_not_utf8_text_is_rejected():
 @scenario(FEATURE, "No suite code reads YAML except the in-repository reader")
 def test_no_suite_code_reads_yaml_except_the_reader():
     """R-LIB-052: the only YAML and schema code is the in-repository reader and the schema validator."""
+
+
+_ROUND = [
+    "a: 1\n",
+    "- a\n- b\n",
+    "---\n# c\na: 1\n# end\n",
+    "a:   1   # gap\n",
+    "a: 'x'\nb: \"y\"\n",
+    "a:\n  - 1\n  - 2\nb:\n- 3\n",
+    "a:\n    b:\n        c: 1\n",
+    "- k: 1\n  j: 2\n-   k: 3\n    j: 4\n",
+    "a: |\n    four\n",
+    "a: >\n  x\n  y\n",
+    "a: |+\n  x\n\n",
+    "{}\n",
+    "[]\n",
+    "k: {}\nl: []\n",
+    "# only\na: 1\n\n\n# many\n\nb: 2\n",
+    "a: 1e5\nb: 0x1F\nc: True\nd: ~\ne: NULL\n",
+    "'a': 1\n\"b\": 2\nc : 3\n",
+    "- # note\n  k: v\n-\n- x # y\n",
+    "k:   # c only\n  - 1\n",
+    "# head\nb: 1   # one\na: two\n\n# foot\n",
+    "a: .NaN\n",
+    "nothing:\n",
+    "a: | # kept\n  x\n",
+]
+
+
+def test_unchanged_document_dumps_byte_identical():
+    """R-LIB-050: loading then dumping an unchanged document gives the same bytes."""
+    document = "# head\nb: 1   # one\na: two\n\n# foot\n"
+    assert yaml.dump(yaml.load(document)) == document
+
+
+@pytest.mark.parametrize("text", _ROUND)
+def test_unchanged_documents_dump_byte_identical(text):
+    """R-LIB-050: comments, spelling, and key order survive an unchanged dump."""
+    assert yaml.dump(yaml.load(text)) == text
+
+
+def test_whitespace_only_lines_become_empty_and_a_final_newline_is_written():
+    """R-LIB-050: a whitespace-only line becomes empty, and a dump ends with a newline."""
+    assert yaml.dump(yaml.load("a: 1\n   \nb: 2")) == "a: 1\n\nb: 2\n"
+    assert yaml.dump(yaml.load("a: 1")) == "a: 1\n"
+    assert yaml.dump(yaml.load("\ufeffa: 1\n")) == "a: 1\n"
+
+
+def test_crlf_is_written_back_and_a_mixed_file_is_crlf_throughout():
+    """R-LIB-050: CRLF is remembered and written back, and a mixed file is written with CRLF."""
+    data = yaml.load("a: 1\r\n# c\r\nb: |\r\n  x\r\n")
+    assert yaml.dump(data) == "a: 1\r\n# c\r\nb: |\r\n  x\r\n"
+    mixed = yaml.load("a: 1\r\nb: 2\nc: 3\n")
+    assert yaml.dump(mixed) == "a: 1\r\nb: 2\r\nc: 3\r\n"
+
+
+def test_a_changed_value_is_canonical_and_other_comments_stay():
+    """R-LIB-050: a changed value is canonical, a new key goes last, and other comments stay."""
+    data = yaml.load("# top\na: 'old'   # why\nb: 2\nc:\n  - x   # item\n  - y\n")
+    data["a"] = "it's"
+    data["c"][0] = "z"
+    data["new"] = {"k": [1, 2]}
+    assert yaml.dump(data) == "# top\na: it's   # why\nb: 2\nc:\n  - z\n  - y\nnew:\n  k:\n    - 1\n    - 2\n"
+
+
+def test_removing_a_key_drops_its_comments_and_a_new_key_is_fresh():
+    """R-LIB-050: del, pop, popitem, and clear drop comments, and a re-added key is written fresh."""
+    data = yaml.load("a: 1   # one\n# about b\nb: 'x'   # two\nc: 3\n")
+    del data["b"]
+    assert yaml.dump(data) == "a: 1   # one\nc: 3\n"
+    data["b"] = "x"
+    assert yaml.dump(data) == "a: 1   # one\nc: 3\nb: x\n"
+    fresh = yaml.load("a: 1   # one\nb: 'x'   # two\n")
+    fresh.pop("a")
+    fresh["a"] = 1
+    assert yaml.dump(fresh).splitlines()[-1] == "a: 1"
+    cleared = yaml.load("a: 1   # one\nb: 'x'\n")
+    assert cleared.pop("missing", None) is None
+    with pytest.raises(KeyError):
+        cleared.pop("missing")
+    assert cleared.pop("b") == "x"
+    assert "b" not in cleared.entries
+    cleared["b"] = "x"
+    cleared.clear()
+    cleared["a"] = 1
+    assert yaml.dump(cleared) == "a: 1\n"
+    last = yaml.load("a: 1   # one\nb: 'x'   # two\n")
+    assert last.popitem() == ("b", "x")
+    assert yaml.dump(last) == "a: 1   # one\n"
+
+
+def test_a_scalar_keeps_its_spelling_only_while_its_position_holds_it():
+    """R-LIB-050: inserting or removing a sequence item does not move a scalar's spelling or comment."""
+    data = yaml.load("- 'a'   # first\n- \"b\"   # second\n- c\n")
+    data.insert(0, "new")
+    assert yaml.dump(data) == "- new\n- a\n- b\n- c\n"
+    data = yaml.load("- 'a'   # first\n- 'b'   # second\n")
+    data.pop(0)
+    assert yaml.dump(data) == "- b\n"
+
+
+def test_a_mapping_item_keeps_its_comments_when_it_moves():
+    """R-LIB-050: a mapping item keeps its comments when it moves to another sequence."""
+    data = yaml.load("# h\nitems:\n  # one\n  - k: 1   # a\n  # two\n  - k: 2\nother: []\n")
+    data["other"].append(data["items"].pop(0))
+    assert yaml.dump(data) == "# h\nitems:\n  # two\n  - k: 2\nother:\n  # one\n  - k: 1   # a\n"
+
+
+def test_a_new_sequence_matches_the_loaded_sequence_indent():
+    """R-LIB-050: a new sequence uses the nearest loaded sequence's indent, else two spaces."""
+    data = yaml.load("a:\n- 1\nb:\n    - 2\n")
+    data["c"] = ["x"]
+    assert yaml.dump(data) == "a:\n- 1\nb:\n    - 2\nc:\n    - x\n"
+    assert yaml.dump({"a": ["x"], "b": [{"k": [1]}]}) == "a:\n  - x\nb:\n  - k:\n      - 1\n"
+
+
+def test_canonical_scalars_and_a_repaired_flow_comment():
+    """R-LIB-050: new strings, numbers, and bools are canonical, and a flow comment stays on its line."""
+    data = {
+        "a": 1, "b": [{"x": "hi: there", "y": [1, {"z": None}]}, "s", {}],
+        "m": "multi\nline\n", "n": "no\ntrailing", "e": "", "t": True, "f": 1.5,
+        "i": "2026-12-27T10:00:00-05:00", "yes": "yes", "k": {}, "l": [],
+    }
+    text = yaml.dump(data)
+    assert "  - x: 'hi: there'" in text
+    assert "m: |\n  multi\n  line\n" in text
+    assert "'n': |-\n  no\n  trailing\n" in text
+    assert "i: '2026-12-27T10:00:00-05:00'" in text
+    assert "'yes': 'yes'" in text
+    assert yaml.load(text) == data
+    assert yaml.dump(yaml.load("b: {x: 1, y: []}   # trailing\n")) == "b:   # trailing\n  x: 1\n  'y': []\n"
+    assert yaml.dump({"a": math.inf, "b": -math.inf, "c": math.nan}) == "a: .inf\nb: -.inf\nc: .nan\n"
+    assert yaml.dump({"k": "a\u2028b\x85\x7f\x80\x00\u2029\ufeff"}) == (
+        'k: "a\\u2028b\\u0085\\u007F\\u0080\\u0000\\u2029\\uFEFF"\n')
+    assert yaml.dump({"k": 'q"\\\n\t\r\b\f'}) == 'k: "q\\"\\\\\\n\\t\\r\\b\\f"\n'
+
+
+def test_strings_round_trip_and_bad_roots_are_refused():
+    """R-LIB-050: a string round-trips, and a root that is not a mapping or sequence is refused."""
+    samples = (
+        "", " lead", "trail ", "- x", "a: b", "a #b", "ends:", "yes", "NULL", "~", "12", "1.5e3", "0x1F",
+        "2026-12-27", "tab\there", "line\nbreak\n\n", "\nlead", " x\ny\n", "a\n \nb", ".5", "@x",
+        "quote\"s", "it's", "\x01", "back\\slash", "é", "<<", "=", "1_000", "0o17", ".inf", "-.nan",
+        "a\u2028b", "a\x85b", "x\x7fy", "a\x0cb", "line1\nline\u2028two\n", "a\nb   \n", "#x\ny\n",
+        "\ufeff", "a\r\nb", "\x80", "\u2029", "1:30", "y", "On", "true", "a\nb\n", "a\n\nb\n",
+    )
+    for text in samples:
+        assert yaml.load(yaml.dump({"k": text, text: 1})) == {"k": text, text: 1}
+    assert yaml.dump(("a", "b")) == "- a\n- b\n"
+    for bad in ("text", 3, None, {1: "x"}, {"a": object()}, [[1]]):
+        with pytest.raises(yaml.YamlLiteError):
+            yaml.dump(bad)
+
+
+def test_quote_and_literal_block_rules():
+    """R-LIB-050: quoting and the literal-block rule follow the canonical scalar rules."""
+    assert scalars.quote("' x") == "''' x'"
+    assert scalars.quote("a\nb") == '"a\\nb"'
+    assert scalars.literal_ok("single line") is False
+    assert scalars.literal_ok("a\n\n") is False
+    assert scalars.literal_ok("a\nb\r") is False
+    assert scalars.literal_ok("a\n  b\n") is True
+    assert scalars.number_text(math.nan) == ".nan"
+    assert scalars.number_text(math.inf) == ".inf"
+    assert scalars.number_text(-math.inf) == "-.inf"
+    assert scalars.number_text(1e20) == "1.0e+20"
+    assert "." in scalars.number_text(1.5)
+
+
+def test_changed_spelling_falls_back_to_canonical_form():
+    """R-LIB-050: a changed scalar drops its old spelling, and an empty value stays empty."""
+    number = yaml.load("a: 1\n")
+    number["a"] = True
+    assert yaml.dump(number) == "a: true\n"
+    missing = yaml.load("a: .NaN\n")
+    assert yaml.dump(missing) == "a: .NaN\n"
+    missing["a"] = 1.0
+    assert yaml.dump(missing) == "a: 1.0\n"
+    assert yaml.dump(yaml.load("nothing:\n")) == "nothing:\n"
+    assert yaml.dump({"a": None, "flag": False}) == "a: null\nflag: false\n"
+    block = yaml.load("a: |\n  x\n")
+    block["a"] = "one"
+    assert yaml.dump(block) == "a: one\n"
+    nested = yaml.load("a:\n  - 1\n")
+    nested["a"] = []
+    assert yaml.dump(nested) == "a: []\n"
+    spelled = yaml.load("'a': 1\n")
+    spelled.entries["a"].style.key_text = "'b'"
+    assert yaml.dump(spelled) == "a: 1\n"
+
+
+@scenario(FEATURE, "Comments and key order survive a load and an unchanged dump")
+def test_comments_and_key_order_survive_a_load_and_an_unchanged_dump():
+    """R-LIB-050: comments and key order survive a load and an unchanged dump."""
+
+
+@scenario(FEATURE, "A new key goes last and a changed value is written canonically")
+def test_a_new_key_goes_last_and_a_changed_value_is_written_canonically():
+    """R-LIB-050: a new key is last and the other entries keep their comments."""
+
+
+@scenario(FEATURE, "CRLF is read as LF and written back as CRLF")
+def test_crlf_is_read_as_lf_and_written_back_as_crlf():
+    """R-LIB-050: a CRLF file is written back with CRLF after a value changes."""
