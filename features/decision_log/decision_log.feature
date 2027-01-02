@@ -882,6 +882,15 @@ Feature: Decision log
     And the revision list holds the option "A"
 
   @R-DL-012
+  Scenario: Append adds the follow-on message to the note and the evidence
+    Given an answered decision with the option "A", the note "Left." and one evidence entry
+    When I append the operator's follow-on message "Also keep it fast." to the answer
+    Then the note ends with "Also keep it fast." on a new line
+    And the evidence list holds the first entry and a second entry whose quote is "Also keep it fast."
+    And the option, the status, and the ruling id are unchanged
+    And the card's "revisions" list holds the replaced answer
+
+  @R-DL-012
   Scenario: Show prints the revisions
     Given an answered decision with one revision
     When I show the card
