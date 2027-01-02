@@ -190,6 +190,37 @@ Feature: Pi plugin
     Then the agent receives the signal in place of an exit code, the output so far, and the command
     And the user is not warned
 
+  @R-PI-029
+  Scenario: An Esc stop at turn end counts as the kickoff for that compaction
+    Given a session in an agent's folder
+    And a compaction is proposed at the end of a turn
+    And kickoff is stopped with Esc
+    Then the stop report counts as the kickoff for that compaction
+    And the report's text tells the agent to run the kickoff command itself
+    And kickoff is not due again for that compaction
+
+  @R-PI-030
+  Scenario: Esc during the kickoff for a request after a mid-run compaction ends the request
+    Given a session in an agent's folder
+    And the agent is in the middle of a run
+    And the session has compacted
+    When the user presses Esc during the kickoff for the next request
+    Then the request ends
+    And nothing is saved in the session
+    And the next prompt runs kickoff afresh
+
+  @R-PI-031
+  Scenario Outline: A run stopped for another reason reports that cause
+    Given a session in an agent's folder
+    And kickoff is stopped because <cause>
+    Then the agent receives <report> with the signal, the output so far, and the command
+
+    Examples:
+      | cause               | report             |
+      | it passed the output cap | the output cap |
+      | it was killed by force   | the forced kill |
+      | the cause is unknown     | "stopped (killed)" |
+
   @R-PI-025 @R-PI-004 @R-PI-011
   Scenario Outline: A kickoff that exits 0 or 1 with empty output is a failure
     Given a session in an agent's folder
