@@ -1,0 +1,245 @@
+"""Kind profiles and the captured screens that pin them (R-SEND-004).
+
+The scenarios of features/herdr/checks_tiers_steering.feature tagged R-SEND-004 run through steps/h01.py.
+"""
+
+import importlib
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from pytest_bdd import scenario
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "herdr" / "scripts"))
+profiles = importlib.import_module("herdr_lib.profiles")
+
+FEATURE = "herdr/checks_tiers_steering.feature"
+pytest_plugins = ["tests.herdr.steps.h01"]
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+CAPTURES = {
+    "agy_idle.txt", "agy_quit.txt", "claude_empty.ansi", "claude_live_empty.ansi",
+    "claude_live_suggestion.ansi", "claude_live_typed.ansi", "claude_suggestion.ansi", "claude_typed.ansi",
+    "claude_typed_after_suggestion.ansi", "codex-goal-achieved.txt", "codex-goal-working.txt",
+    "codex_57cols_idle.txt", "codex_57cols_working.txt", "codex_quit.txt", "codex_trust_dialog.txt",
+    "cursor_followups_queued_113cols.txt", "cursor_followups_steering_113cols.txt", "cursor_reflow_a.txt",
+    "cursor_reflow_b.txt", "cursor_steady_57cols.txt", "cursor_trust_dialog.txt",
+    "cursor_working_no_task_row_56cols.txt", "cursor_working_task_row_113cols.txt",
+    "cursor_working_task_row_56cols.txt", "grok_dialog.txt", "grok_effort_high_draft.txt",
+    "grok_effort_high_empty.txt", "grok_idle.txt", "grok_launch_ready.txt", "grok_mode_plan_draft.txt",
+    "grok_mode_plan_empty.txt", "grok_multiline.txt", "grok_named_done.txt", "grok_named_idle.txt",
+    "grok_named_typed.txt", "grok_named_working.txt", "grok_narrow_typed.txt", "grok_narrow_welcome.txt",
+    "grok_narrow_working.txt", "grok_queued.txt", "grok_resume_ready.txt", "grok_typed.txt", "grok_welcome.txt",
+    "grok_working.txt", "pi_idle.txt", "pi_live_idle.txt", "pi_live_typed.txt", "pi_retrying.txt", "pi_working.txt",
+}
+STEER = {
+    "claude": "none_verified", "codex": "enter", "cursor": "enter_then_enter", "agy": "none_verified",
+    "pi": "enter", "grok": "none_verified",
+}
+
+
+def _frame(**changes):
+    shape = {"rule_chars": "-", "left": "-", "right": "-", "min_run": 1, "indent": 0}
+    shape.update(changes)
+    return shape
+
+
+BASE = {"steer": "enter", "idle": ["^$"], "frame": _frame()}
+
+
+def _written(tmp_path, data):
+    path = tmp_path / "profiles.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def _load_one(tmp_path, raw, name="demo"):
+    return profiles.load_profiles(_written(tmp_path, {name: raw}))[name]
+
+
+@scenario(FEATURE, "Every profile is pinned by a captured fixture")
+def test_every_profile_is_pinned_by_a_captured_fixture():
+    """Each kind profile has a fixture captured from the real agent."""
+
+
+@scenario(FEATURE, "The pasted-rule gap is documented")
+def test_the_pasted_rule_gap_is_documented():
+    """A profile with no pasted-rule signal keeps the gap the skill documentation states."""
+
+
+def test_the_captured_fixtures_are_the_real_agent_screens():
+    """The fixture directory is the captured set, and every file belongs to one shipped profile."""
+    files = {path.name for path in FIXTURES.iterdir() if path.is_file()}
+    assert files == CAPTURES
+    loaded = profiles.load_profiles()
+    for name in files:
+        owners = [kind for kind in loaded if name.startswith(f"{kind}_") or name.startswith(f"{kind}-")]
+        assert len(owners) == 1
+
+
+def test_the_shipped_profiles_keep_the_observed_shapes():
+    """The table holds the six captured kinds, each with its steer method and its frame or prompt."""
+    loaded = profiles.load_profiles()
+    assert set(loaded) == set(STEER)
+    assert profiles.profile_for("xorc", None) is None
+    for name, steer in STEER.items():
+        profile = loaded[name]
+        assert profile.name == name and profile.steer == steer and not profile.names_signal()
+    assert loaded["claude"].faint_is_suggestion and loaded["claude"].multi_line
+    assert loaded["claude"].screen.frame is not None and loaded["codex"].screen.frame is None
+    assert loaded["codex"].screen.prompt.match("› ")
+    assert loaded["cursor"].screen.reflow_tail == "ctrl+c to stop"
+    assert loaded["grok"].screen.frame.indent == 4
+    assert loaded["grok"].screen.unsafe_submit[0].match("▾ Queued 2")
+    assert loaded["claude"].screen.idle[0].match(">")
+    assert len(loaded["pi"].screen.idle) == 4
+
+
+def test_a_kind_with_no_profile_uses_the_box_drawing_fallback():
+    """The fallback starts at column one, ends on a box-drawing rule, and needs a run of 20."""
+    shape = profiles.FALLBACK_FRAME
+    assert (shape.rule_chars, shape.left, shape.right, shape.min_run, shape.indent) == ("─━", "─━", "─━", 20, 0)
+    rule = shape.pattern
+    assert rule.match("─" * 30)
+    assert rule.match("─" * 25 + " Label ─")
+    assert rule.match("━" * 30)
+    assert not rule.match("─" * 19)
+    assert not rule.match("not a rule " + "─" * 30)
+    assert not rule.match("─" * 30 + " trailing text")
+
+
+def test_a_grok_rule_needs_corners_an_indent_and_a_run():
+    """Grok's observed frame allows four spaces of indent and refuses a short or unindented rule."""
+    rule = profiles.load_profiles()["grok"].screen.frame.pattern
+    assert rule.match("  ╭" + "─" * 40 + "╮")
+    assert rule.match("    ╰" + "─" * 30 + " Grok (high) ─╯")
+    assert not rule.match("     ╭" + "─" * 40 + "╮")
+    assert not rule.match("  ╭── Name ─╮")
+    assert not rule.match("  ❯ ╭" + "─" * 40 + "╮")
+
+
+def test_a_profile_keeps_a_signal_a_footer_and_a_prompt(tmp_path):
+    """A prompt profile may name a signal, a footer, and the text a draft cannot fake."""
+    raw = {
+        "steer": "enter_then_enter", "multi_line": False, "faint_is_suggestion": False,
+        "prompt_regex": r"^\s*›", "footer": {"model": "m", "wrap": "w", "status": "s", "shortcuts": "k"},
+        "idle": [r"^\s*$"], "unsafe_submit": [], "reflow_tail": "ctrl+c to stop", "signal": "cursor_row",
+    }
+    profile = _load_one(tmp_path, raw)
+    assert profile.names_signal() and profile.signal == "cursor_row"
+    assert profile.screen.frame is None and profile.screen.prompt.match(" ›")
+    assert set(profile.screen.footer) == {"model", "wrap", "status", "shortcuts"}
+    assert profile.screen.reflow_tail == "ctrl+c to stop" and profile.screen.unsafe_submit == ()
+    assert not profile.multi_line and not profile.faint_is_suggestion
+
+
+def test_an_explicit_null_signal_names_nothing(tmp_path):
+    """A null signal is the same as leaving the signal out."""
+    profile = _load_one(tmp_path, {**BASE, "signal": None, "reflow_tail": None, "unsafe_submit": ["queued"]})
+    assert profile.signal is None and not profile.names_signal()
+    assert profile.screen.reflow_tail is None and profile.screen.unsafe_submit[0].match("queued")
+
+
+def test_profile_for_prefers_the_named_override_then_the_kind():
+    """The caller's kind wins over the detected kind, and an unknown kind has no profile."""
+    assert profiles.profile_for("claude", None).name == "claude"
+    assert profiles.profile_for("claude", "pi").name == "pi"
+    assert profiles.profile_for(None, "pi").name == "pi"
+    assert profiles.profile_for("claude", "").name == "claude"
+    assert profiles.profile_for("missing", None) is None
+
+
+@pytest.mark.parametrize("kind, override", [(None, None), ("", None), (None, ""), ("", "")])
+def test_profile_for_without_a_name_returns_none(kind, override):
+    """An empty kind and an empty override name no profile."""
+    assert profiles.profile_for(kind, override) is None
+
+
+@pytest.mark.parametrize("kind, override", [(1, None), ("claude", 1), (None, 1)])
+def test_profile_for_refuses_a_non_text_name(kind, override):
+    """A kind or an override that is not text is a usage error."""
+    with pytest.raises(ValueError):
+        profiles.profile_for(kind, override)
+
+
+@pytest.mark.parametrize("body", ["[]", "null", "{}"])
+def test_a_profiles_file_that_is_not_a_mapping_of_kinds_is_refused(tmp_path, body):
+    """The file holds a non-empty mapping of kind names."""
+    path = tmp_path / "profiles.json"
+    path.write_text(body, encoding="utf-8")
+    with pytest.raises(ValueError, match="mapping of kind names"):
+        profiles.load_profiles(path)
+
+
+def test_profiles_are_read_only_from_a_json_file(tmp_path):
+    """A path that is not a json file is refused before it is parsed."""
+    text = tmp_path / "profiles.txt"
+    text.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="json file"):
+        profiles.load_profiles(text)
+    with pytest.raises(ValueError, match="json file"):
+        profiles.load_profiles(tmp_path / "missing.json")
+    with pytest.raises(ValueError, match="json file"):
+        profiles.load_profiles("profiles.json")
+
+
+def test_a_profiles_file_that_is_not_utf8_is_refused(tmp_path):
+    """Profile text is UTF-8."""
+    path = tmp_path / "profiles.json"
+    path.write_bytes(b"\xff")
+    with pytest.raises(UnicodeDecodeError):
+        profiles.load_profiles(path)
+
+
+def test_a_profiles_file_that_is_not_json_is_refused(tmp_path):
+    """A json file that does not parse is refused."""
+    path = _written(tmp_path, {})
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(json.JSONDecodeError):
+        profiles.load_profiles(path)
+
+
+def test_a_profile_without_a_name_or_a_mapping_is_refused(tmp_path):
+    """An empty kind name, or a value that is not a mapping, is refused."""
+    with pytest.raises(ValueError, match="a profile needs a name"):
+        profiles.load_profiles(_written(tmp_path, {"": BASE}))
+    with pytest.raises(ValueError, match="a profile needs a name"):
+        profiles.load_profiles(_written(tmp_path, {"demo": []}))
+
+
+@pytest.mark.parametrize("raw", [
+    {**BASE, "steer": "bogus"},
+    {"steer": "enter", "frame": _frame()},
+    {**BASE, "idle": []},
+    {**BASE, "idle": "nope"},
+    {**BASE, "idle": [1]},
+    {**BASE, "idle": ["("]},
+    {**BASE, "prompt_regex": "^$"},
+    {"steer": "enter", "idle": ["^$"]},
+    {**BASE, "frame": "nope"},
+    {**BASE, "frame": {"left": "-", "right": "-", "min_run": 1, "indent": 0}},
+    {**BASE, "frame": _frame(rule_chars="")},
+    {**BASE, "frame": _frame(left="")},
+    {**BASE, "frame": _frame(right=1)},
+    {**BASE, "frame": _frame(min_run=0)},
+    {**BASE, "frame": _frame(min_run=True)},
+    {**BASE, "frame": _frame(min_run="1")},
+    {**BASE, "frame": _frame(indent=-1)},
+    {**BASE, "footer": "nope"},
+    {**BASE, "footer": {"model": "m"}},
+    {**BASE, "footer": {"model": "m", "wrap": "w", "extra": "e"}},
+    {**BASE, "footer": {"model": 1, "wrap": "w"}},
+    {**BASE, "footer": {"model": "(", "wrap": "w"}},
+    {**BASE, "multi_line": "yes"},
+    {**BASE, "faint_is_suggestion": 1},
+    {**BASE, "signal": ""},
+    {**BASE, "signal": 1},
+    {**BASE, "reflow_tail": ""},
+    {**BASE, "unsafe_submit": "queued"},
+    {**BASE, "unsafe_submit": [1]},
+    {**BASE, "unsafe_submit": ["("]},
+])
+def test_a_broken_profile_is_refused_with_its_name(tmp_path, raw):
+    """Each defect names the profile."""
+    with pytest.raises(ValueError, match="demo"):
+        _load_one(tmp_path, raw)
