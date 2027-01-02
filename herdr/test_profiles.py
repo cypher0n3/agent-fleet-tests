@@ -264,7 +264,7 @@ def _observed_lines(kind):
 
 
 def _shapes(profile):
-    """Every frame, prompt, idle, and unsafe shape of `profile`, labelled."""
+    """Every frame, prompt, idle, unsafe, and footer shape, and the reflow tail, of `profile`, labelled."""
     screen = profile.screen
     found = [(f"idle {shape.pattern}", shape) for shape in screen.idle]
     found += [(f"unsafe {shape.pattern}", shape) for shape in screen.unsafe_submit]
@@ -272,6 +272,9 @@ def _shapes(profile):
         found.append(("frame", screen.frame.pattern))
     if screen.prompt is not None:
         found.append((f"prompt {screen.prompt.pattern}", screen.prompt))
+    found += [(f"footer {piece} {shape.pattern}", shape) for piece, shape in screen.footer.items()]
+    if screen.reflow_tail is not None:
+        found.append((f"reflow_tail {screen.reflow_tail}", re.compile(f".*{re.escape(screen.reflow_tail)}")))
     return found
 
 
