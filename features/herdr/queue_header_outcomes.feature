@@ -519,3 +519,84 @@ Feature: Safe send queue, header, saved messages, and outcomes
     When I send "hello" to "crew"
     Then the send is refused as a lane address
     And the fake herdr received no call
+
+  @R-SEND-011
+  @R-SEND-032
+  Scenario: The no-header switch also takes one shell command line
+    Given an empty target of the kind "xorc"
+    When I send "!!ls" to the target with the no-header switch
+    Then the text pasted is exactly "!!ls"
+    And the report carries no normalized note
+
+  @R-SEND-032
+  Scenario: A shell line for a kind with no shell prefix is sent with the header
+    Given an empty target of a kind with no shell prefix
+    When I send "!ls" to the target with the no-header switch
+    Then the text typed starts with the standard header
+    And the report carries a normalized note
+
+  @R-SEND-032
+  Scenario: Two shell lines are not one shell command
+    Given an empty target of the kind "xorc"
+    When I send a two-line text whose first line starts with "!" to the target with the no-header switch
+    Then the text pasted starts with the standard header
+
+  @R-SEND-033
+  Scenario: The shell switch adds the prefix when it is missing
+    Given an empty target of the kind "xorc"
+    When I send the shell command "ls" to the target with the shell switch
+    Then the text pasted is "!ls" with no header
+
+  @R-SEND-033
+  Scenario: The shell switch keeps a prefix that is present
+    Given an empty target of the kind "xorc"
+    When I send the shell command "!!ls" to the target with the shell switch
+    Then the text pasted is exactly "!!ls"
+
+  @R-SEND-033
+  Scenario: The shell switch is refused for a kind with no shell prefix
+    Given an empty target of a kind with no shell prefix
+    When I send the shell command "ls" to the target with the shell switch
+    Then the outcome is "usage_error" with the reason "shell_not_supported"
+    And nothing is sent
+
+  @R-SEND-033
+  Scenario: The shell switch refuses more than one line
+    Given an empty target of the kind "xorc"
+    When I send a two-line shell command to the target with the shell switch
+    Then the outcome is "usage_error" with the reason "shell_not_one_line"
+    And nothing is sent
+
+  @R-SEND-034
+  Scenario: A shell send is reported as a host shell command outside the sandbox
+    Given an empty target of the kind "xorc"
+    When I send the shell command "ls" to the target with the shell switch
+    Then the report carries a note "host_shell_command"
+    And the note says the command runs on the host outside the agent's sandbox
+
+  @R-SEND-035
+  Scenario: A normal send never starts with a slash or a shell prefix
+    Given an empty target of the kind "xorc"
+    When I send "!ls" and then "/model fast" to the target with the standard header
+    Then each text sent starts with the standard header
+
+  @R-SEND-033
+  Scenario: A shell send is refused when the box does not start with the shell sign
+    Given an empty target of the kind "xorc" whose box shows the sign ">" after the shell command is pasted
+    When I send the shell command "ls" to the target with the shell switch
+    Then no Enter is pressed
+    And the outcome is "not_sent" with the reason "readback_mismatch"
+
+  @R-SEND-028
+  Scenario: A normal send is not submitted when the box shows a shell sign
+    Given an empty target of the kind "xorc" whose box shows the sign "!" after a normal text is pasted
+    When I send "hello" to the target
+    Then no Enter is pressed
+    And the outcome is "not_sent" with the reason "readback_mismatch"
+
+  @R-SEND-011
+  Scenario: A goal text that is a shell command is refused
+    Given an empty target of the kind "xorc"
+    When I send the text "!ls" to the target with the goal switch
+    Then the outcome is "usage_error" with the reason "no_header_not_slash_command"
+    And nothing is sent
