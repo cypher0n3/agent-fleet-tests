@@ -8,6 +8,7 @@ Feature: Pi plugin
     Then the package names the pi plugin as its only extension
     And the package lists no skills
     And the package has no runtime dependencies
+    And any other plugin file is a helper module beside it under "plugins/pi"
 
   @R-PI-002 @R-PI-010
   Scenario Outline: Kickoff runs in an agent's folder at session start
@@ -30,25 +31,73 @@ Feature: Pi plugin
     And the agent receives its output
 
   @R-PI-017
-  Scenario: A compaction in the middle of a run delivers with the next request
+  Scenario: A compaction in the middle of a run adds the output to the next request
     Given a session in an agent's folder
     And the agent is in the middle of a run
     When the session compacts
-    Then the agent receives the kickoff output with its next request
+    Then the next request carries the kickoff output
+    And the output is saved in the session when that turn ends
+    And no message is queued and no extra turn starts
+
+  @R-PI-022
+  Scenario: A failed request runs kickoff again at the next prompt
+    Given a session in an agent's folder
+    And the agent is in the middle of a run
+    And the session has compacted
+    And the request that carried the kickoff output fails
+    When the next prompt arrives
+    Then kickoff runs again
 
   @R-PI-018
-  Scenario: A compaction after the agent finished holds the output for the next prompt
+  Scenario: A compaction after the agent finished runs a fresh kickoff at the next prompt
     Given a session in an agent's folder
     And the agent has finished
     When the session compacts
-    Then the agent receives the kickoff output with the next prompt
+    And the next prompt arrives
+    Then a fresh kickoff runs
+    And no output was held from before the prompt
+    And no extra turn starts
 
   @R-PI-020
-  Scenario: A compaction after the agent finished starts no extra turn
+  Scenario: A compaction proposed at the end of a turn runs kickoff in that step
     Given a session in an agent's folder
-    And the agent has finished
-    When the session compacts
-    Then no extra turn starts
+    When a compaction is proposed at the end of a turn
+    Then kickoff runs in that step
+    And its output is saved at once
+
+  @R-PI-020
+  Scenario: Esc stops a kickoff run at the end of a turn
+    Given a session in an agent's folder
+    And a compaction is proposed at the end of a turn
+    And kickoff is running
+    When the user presses Esc
+    Then the run is stopped
+
+  @R-PI-020
+  Scenario: A kickoff run at the end of a turn stops at 120 seconds
+    Given a session in an agent's folder
+    And a compaction is proposed at the end of a turn
+    And kickoff runs longer than 120 seconds
+    Then the run is stopped at 120 seconds
+
+  @R-PI-023
+  Scenario: A kickoff before a prompt cannot be stopped with Esc
+    Given a session in an agent's folder
+    And kickoff is running before a prompt
+    When the user presses Esc
+    Then the run continues
+
+  @R-PI-023
+  Scenario: A kickoff before a prompt stops at 120 seconds
+    Given a session in an agent's folder
+    And kickoff runs longer than 120 seconds before a prompt
+    Then the run is stopped at 120 seconds
+
+  @R-PI-024
+  Scenario: Two compactions at one boundary share one run
+    Given a session in an agent's folder
+    When two compactions are saved at one boundary
+    Then kickoff runs once
 
   @R-PI-015
   Scenario: Returning to an earlier point runs kickoff when the branch has none after its latest compaction
@@ -95,7 +144,7 @@ Feature: Pi plugin
     Then the agent receives the first 40000 characters
     And the text marks the cut
 
-  @R-PI-003
+  @R-PI-003 @R-PI-028
   Scenario Outline: Kickoff does not run outside an agent's folder
     Given a session whose folder is <folder>
     And the "agents" folder <data>
@@ -111,6 +160,11 @@ Feature: Pi plugin
       | other/builder1          | holds a "_data" folder |
       | agents/builder1         | holds no "_data" folder |
       | agents/+builders/peer1  | holds no "_data" folder |
+      | agents/_shared          | holds a "_data" folder |
+      | agents/.cache           | holds a "_data" folder |
+      | agents/+builders/_tmp   | holds a "_data" folder |
+      | agents/b/.git           | holds a "_data" folder |
+      | agents/+l/+m/n          | holds a "_data" folder |
 
   @R-PI-004 @R-PI-011
   Scenario: A failing kickoff is shown with its exit code, output, and command
@@ -126,8 +180,59 @@ Feature: Pi plugin
     And kickoff runs longer than 120 seconds
     When the session starts
     Then the run is stopped
-    And the agent receives the output so far and the command
+    And the agent receives the signal, the output so far, and the command
     And the user is warned
+
+  @R-PI-004 @R-PI-011
+  Scenario: A kickoff stopped with Esc reports the signal and does not warn the user
+    Given a session in an agent's folder
+    And kickoff is stopped with Esc
+    Then the agent receives the signal in place of an exit code, the output so far, and the command
+    And the user is not warned
+
+  @R-PI-029
+  Scenario: An Esc stop at turn end counts as the kickoff for that compaction
+    Given a session in an agent's folder
+    And a compaction is proposed at the end of a turn
+    And kickoff is stopped with Esc
+    Then the stop report counts as the kickoff for that compaction
+    And the report's text tells the agent to run the kickoff command itself
+    And kickoff is not due again for that compaction
+
+  @R-PI-030
+  Scenario: Esc during the kickoff for a request after a mid-run compaction ends the request
+    Given a session in an agent's folder
+    And the agent is in the middle of a run
+    And the session has compacted
+    When the user presses Esc during the kickoff for the next request
+    Then the request ends
+    And nothing is saved in the session
+    And the next prompt runs kickoff afresh
+
+  @R-PI-031
+  Scenario Outline: A run stopped for another reason reports that cause
+    Given a session in an agent's folder
+    And kickoff is stopped because <cause>
+    Then the agent receives <report> with the signal, the output so far, and the command
+
+    Examples:
+      | cause               | report             |
+      | it passed the output cap | the output cap |
+      | it was killed by force   | the forced kill |
+      | the cause is unknown     | "stopped (killed)" |
+
+  @R-PI-025 @R-PI-004 @R-PI-011
+  Scenario Outline: A kickoff that exits 0 or 1 with empty output is a failure
+    Given a session in an agent's folder
+    And kickoff exits <code> with empty standard output
+    When the session starts
+    Then the agent receives the exit code <code>, the output so far, and the command
+    And the user is warned
+
+    Examples:
+      | code |
+      | 0    |
+      | 1    |
 
   @R-PI-005 @R-PI-012
   Scenario: No suite skill installed links the package's copies
@@ -193,7 +298,7 @@ Feature: Pi plugin
     Then the skills folder is created
     And the six skills are linked into it
 
-  @R-PI-005
+  @R-PI-005 @R-PI-021 @R-PI-027
   Scenario: A link that fails partway is rolled back
     Given a skills folder holding none of the six suite skills
     And the link of "herdr" fails after the links before it were made
@@ -201,6 +306,40 @@ Feature: Pi plugin
     Then the links made in that run are removed
     And no other entry in the skills folder changes
     And the user is told that the link of "herdr" failed
+
+  @R-PI-021
+  Scenario: A rollback leaves a link that no longer resolves to the package's copy
+    Given a skills folder holding none of the six suite skills
+    And the link of "work-log" fails after the links before it were made
+    And another process repoints the link "agent-fleet" the plugin made to another target
+    When the plugin starts
+    Then the link "agent-fleet" is unchanged
+    And the other links made in that run are removed
+
+  @R-PI-026
+  Scenario: A rollback tolerates a link that is already gone
+    Given a skills folder holding none of the six suite skills
+    And the link of "work-log" fails after the links before it were made
+    And another process removes the link "agent-fleet" the plugin made
+    When the plugin starts
+    Then the other links made in that run are removed
+    And no error is reported for the link that was already gone
+
+  @R-PI-026
+  Scenario: A rollback continues past a failed removal
+    Given a skills folder holding none of the six suite skills
+    And the link of "work-log" fails after the links before it were made
+    And the removal of the link "agent-fleet" fails
+    When the plugin starts
+    Then the remaining links made in that run are still removed
+
+  @R-PI-027
+  Scenario: The first skill whose link failed is reported
+    Given a skills folder holding none of the six suite skills
+    And the link of "herdr" fails
+    And the link of "work-log" fails
+    When the plugin starts
+    Then the user is told that the link of "herdr" failed first
 
   @R-PI-013
   Scenario: Only the plugin's own links present adds the missing ones
