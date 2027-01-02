@@ -242,9 +242,9 @@ Feature: Safe send checks, tiers, post-send check, and steering
     Then the mapping is present in that skill
 
   @R-SEND-023
-  Scenario: Text and Enter go in one step
+  Scenario: A tier 1 send puts text and Enter in one step
     Given an idle target with an empty box
-    When I send "hello" to the target
+    When I send "hello" to the target through tier 1
     Then the text and Enter reach the pane in one command
     And no separate Enter is sent
 
@@ -287,3 +287,86 @@ Feature: Safe send checks, tiers, post-send check, and steering
     When I send "hello" to the target
     Then the outcome is "sent"
     And the report notes the failed read
+
+  @R-SEND-028
+  Scenario: A typed send reads the box back and presses Enter only after it matches
+    Given an idle target of a kind that types its text, with an empty box
+    When I send "hello" to the target through tier 2
+    Then the text reaches the pane without Enter
+    And the box is read before Enter
+    And Enter is pressed once after the box reads as the text sent
+    And the outcome is "sent"
+
+  @R-SEND-028
+  Scenario: A send never presses Enter when the box does not hold the text
+    Given an idle target of a kind that types its text, whose box shows only part of the text sent
+    When I send "hello world" to the target through tier 2
+    Then no Enter is pressed
+    And the outcome is "not_sent" with the reason "readback_mismatch"
+
+  @R-SEND-028
+  Scenario: A paste is compared with the last lines of the text in the visible rows
+    Given an idle target of a paste kind that shows the last 5 rows of its box
+    And a text of 8 lines
+    When I send the text to the target through tier 2
+    Then the 5 visible rows are compared with the last lines of the text
+    And Enter is pressed once after they match
+
+  @R-SEND-028
+  Scenario: A paste dropped by a dialog is not submitted
+    Given an idle target of a paste kind whose box stays empty after the paste
+    When I send "hello" to the target through tier 2
+    Then no Enter is pressed
+    And the outcome is "not_sent" with the reason "readback_mismatch"
+
+  @R-SEND-029
+  Scenario: An incomplete read-back clears the box with the kind's clear key
+    Given an idle target of the kind "xorc" whose box holds part of the text after the paste
+    When I send "hello world" to the target through tier 2
+    Then the clear key "ctrl+u" is pressed
+    And the outcome is "not_sent" with the reason "readback_mismatch"
+    And the report says the box was cleared
+
+  @R-SEND-029
+  Scenario: A kind with no clear key leaves the box as it is
+    Given an idle target of a kind with no clear key whose box holds part of the text
+    When I send "hello world" to the target through tier 2
+    Then no key is pressed after the read-back
+    And the outcome is "not_sent" with the reason "readback_mismatch"
+    And the report says the box was not cleared
+
+  @R-SEND-029
+  Scenario: A box that cannot be read names its own cause
+    Given an idle target of a kind that types its text whose box cannot be read after the text
+    When I send "hello" to the target through tier 2
+    Then no Enter is pressed
+    And the outcome is "not_sent" with the reason "readback_failed"
+
+  @R-SEND-030
+  Scenario: A paste kind receives the text inside one bracketed paste
+    Given an idle target of the kind "xorc" with an empty box
+    When I send a two-line text to the target through tier 2
+    Then the text reaches the pane between the bytes ESC[200~ and ESC[201~
+    And the line break inside the text submits nothing
+    And one Enter follows the read-back
+
+  @R-SEND-030
+  Scenario: Text over 128 KB goes in pieces inside one bracket pair
+    Given an idle target of the kind "xorc" with an empty box
+    When I send a goal text of 300000 bytes to the target
+    Then the pane receives several pieces of at most 131072 bytes each
+    And the start mark leads the first piece and the end mark follows the last
+    And no key is sent between the pieces
+
+  @R-SEND-030
+  Scenario: A paste turns CRLF into LF and drops a final line break
+    Given an idle target of the kind "xorc" with an empty box
+    When I send a goal text "one\r\ntwo\n" to the target
+    Then the pasted text is "one" then a line break then "two"
+
+  @R-SEND-031
+  Scenario: An end-of-paste mark inside the text is removed with a note
+    Given an idle target of the kind "xorc" with an empty box
+    When I send a text that holds the bytes ESC[201~ in its middle
+    Then the pasted text holds no ESC[201~ before the closing mark
+    And the report carries a normalized note "paste_end_mark_removed"
