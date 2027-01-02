@@ -266,3 +266,11 @@ Feature: Library repair, YAML, and locks
     When the write finishes
     Then a copy of the written text exists under agent-tool-good in the state folder
     And no such copy sits beside the file
+
+  @R-LIB-054
+  Scenario: A tool-written YAML file starts with the do-not-edit comment once
+    Given a tool-maintained YAML file that has no do-not-edit comment and holds a comment and a key
+    When a tool writes the file twice
+    Then the first line is the comment naming the skill and the script that change the file
+    And the comment appears once in the file
+    And the file's other comment and its key are unchanged
