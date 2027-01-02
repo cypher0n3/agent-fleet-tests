@@ -99,23 +99,23 @@ def test_close_match_applies_only_when_one_candidate_is_one_edit_away():
     """Apply a value only when it has at least 5 characters and exactly one choice is one edit away."""
     choices = ["pending", "done", "cancelled"]
     for typo in ("pendng", "pendding", "pendinq", "pedning"):
-        match = input_repair.close_match(typo, choices, switch="status")
+        match = input_repair.close_match(typo, choices, switch="status", fuzzy=True)
         assert match.applied is True
         assert match.value == "pending"
         assert match.note == {
             "code": "repaired", "step": "close_match", "switch": "status", "from": typo, "to": "pending",
         }
-    two = input_repair.close_match("alpha3", ["alpha1", "alpha2"])
+    two = input_repair.close_match("alpha3", ["alpha1", "alpha2"], fuzzy=True)
     assert two.applied is False
     assert two.value is None
     assert two.candidates == ("alpha1", "alpha2")
     assert two.ambiguous is True
-    short = input_repair.close_match("doen", ["done", "pending"])
+    short = input_repair.close_match("doen", ["done", "pending"], fuzzy=True)
     assert short.applied is False
-    blocked = input_repair.close_match("pendin", ["pending"], destructive=True)
+    blocked = input_repair.close_match("pendin", ["pending"], fuzzy=False)
     assert blocked.applied is False
     assert blocked.value is None
-    none = input_repair.close_match("zzzzz", ["pending", "done"])
+    none = input_repair.close_match("zzzzz", ["pending", "done"], fuzzy=True)
     assert none.applied is False
     assert none.ambiguous is False
     assert none.candidates == ("pending", "done")
@@ -123,20 +123,20 @@ def test_close_match_applies_only_when_one_candidate_is_one_edit_away():
 
 def test_one_edit_is_insert_delete_substitute_or_adjacent_swap():
     """One edit is an insert, a delete, a substitution, or an adjacent swap, after case folding."""
-    folded = input_repair.close_match("PENDNG", ["pending"], switch="status")
+    folded = input_repair.close_match("PENDNG", ["pending"], switch="status", fuzzy=True)
     assert folded.applied is True and folded.value == "pending"
-    deleted = input_repair.close_match("pending", ["pendin"])
+    deleted = input_repair.close_match("pending", ["pendin"], fuzzy=True)
     assert deleted.applied is True and deleted.value == "pendin"
-    substituted = input_repair.close_match("pendinx", ["pending"])
+    substituted = input_repair.close_match("pendinx", ["pending"], fuzzy=True)
     assert substituted.applied is True and substituted.value == "pending"
-    assert input_repair.close_match("pending", ["pending"]).applied is False
-    assert input_repair.close_match("ab", ["abcde"]).applied is False
-    assert input_repair.close_match("abc", ["wxyz"]).applied is False
-    assert input_repair.close_match("wxyz", ["abc"]).applied is False
-    assert input_repair.close_match("abcde", ["xbcye"]).applied is False
-    assert input_repair.close_match("abcde", ["xyzde"]).applied is False
-    assert input_repair.close_match("abcde", ["axyde"]).applied is False
-    assert input_repair.close_match("abcde", ["xacde"]).ambiguous is False
+    assert input_repair.close_match("pending", ["pending"], fuzzy=True).applied is False
+    assert input_repair.close_match("ab", ["abcde"], fuzzy=True).applied is False
+    assert input_repair.close_match("abc", ["wxyz"], fuzzy=True).applied is False
+    assert input_repair.close_match("wxyz", ["abc"], fuzzy=True).applied is False
+    assert input_repair.close_match("abcde", ["xbcye"], fuzzy=True).applied is False
+    assert input_repair.close_match("abcde", ["xyzde"], fuzzy=True).applied is False
+    assert input_repair.close_match("abcde", ["axyde"], fuzzy=True).applied is False
+    assert input_repair.close_match("abcde", ["xacde"], fuzzy=True).ambiguous is False
 
 
 def test_listed_candidates_keep_spelling_and_cap_the_list():
@@ -199,23 +199,23 @@ def test_correct_choice_strips_a_wrapper_before_close_match():
     chosen, repaired = input_repair.correct_choice(" (DONE) ", ["pending", "done"], "status")
     assert chosen == "done" and repaired["step"] == "strip_wrapper"
     chosen, repaired = input_repair.correct_choice(
-        " pendng ", ["pending", "done", "cancelled"], "status")
+        " pendng ", ["pending", "done", "cancelled"], "status", fuzzy=True)
     assert chosen == "pending" and repaired["step"] == "close_match"
     assert repaired["from"] == " pendng "
     with pytest.raises(input_repair.Ambiguous) as ambiguous:
-        input_repair.correct_choice("(alpha3)", ["alpha1", "alpha2"], "status")
+        input_repair.correct_choice("(alpha3)", ["alpha1", "alpha2"], "status", fuzzy=True)
     assert ambiguous.value.names == ("alpha1", "alpha2")
     with pytest.raises(input_repair.InputError):
         input_repair.correct_choice(" (zzzzz) ", ["pending", "done"], "status")
     with pytest.raises(input_repair.InputError) as unrecognized:
-        input_repair.correct_choice("pendng", ["pending"], "agent", destructive=True)
+        input_repair.correct_choice("pendng", ["pending"], "agent")
     assert unrecognized.value.candidates == ["pending"]
     with pytest.raises(input_repair.InputError):
         input_repair.correct_choice("WIP", ["pending"], "status", {"wip": 1})
     with pytest.raises(input_repair.InputError):
         input_repair.correct_choice("WIP", ["pending"], "status", {"wip": "nope"})
     with pytest.raises(input_repair.InputError):
-        input_repair.correct_choice("doen", ["done", "pending"], "status")
+        input_repair.correct_choice("doen", ["done", "pending"], "status", fuzzy=True)
 
 
 def test_check_dictionary_requires_a_version_and_folded_alias_keys():
@@ -577,14 +577,14 @@ def test_close_match_is_opt_in_for_a_field():
 
 def test_close_match_ignores_a_repeated_choice():
     """A choice listed twice is one candidate, so it is not ambiguous."""
-    match = input_repair.close_match("pendng", ["pending", "pending", "done"])
+    match = input_repair.close_match("pendng", ["pending", "pending", "done"], fuzzy=True)
     assert match.applied is True and match.value == "pending" and match.ambiguous is False
 
 
 def test_the_repaired_note_is_the_same_from_close_match_and_correct_choice():
     """Both paths build the repaired note in one place."""
-    direct = input_repair.close_match("pendng", ["pending"], switch="status").note
-    _chosen, through = input_repair.correct_choice("pendng", ["pending"], "status")
+    direct = input_repair.close_match("pendng", ["pending"], switch="status", fuzzy=True).note
+    _chosen, through = input_repair.correct_choice("pendng", ["pending"], "status", fuzzy=True)
     assert through == direct
 
 
@@ -613,3 +613,24 @@ def test_unicode_line_separators_fold_like_line_breaks():
     assert input_repair.one_line("a\u2028b\u2029\u2029c") == "a b c"
     nothing = ""
     assert input_repair.one_line("\u2028") == nothing
+
+
+def test_close_match_needs_the_fuzzy_flag_to_apply():
+    """Without fuzzy, close_match lists the candidate and applies nothing, even for one clear typo."""
+    off = input_repair.close_match("pendng", ["pending", "done"])
+    assert off.applied is False and off.value is None and off.note is None
+    assert off.candidates == ("pending",)
+    two = input_repair.close_match("alpha3", ["alpha1", "alpha2"])
+    assert two.applied is False and two.ambiguous is False
+
+
+def test_correct_choice_needs_the_fuzzy_flag_to_close_match():
+    """Without fuzzy, correct_choice refuses a one-edit typo; the non-fuzzy steps still resolve."""
+    with pytest.raises(input_repair.InputError) as refused:
+        input_repair.correct_choice("pendng", ["pending", "done"], "status")
+    assert refused.value.candidates == ["pending"]
+    with pytest.raises(input_repair.InputError):
+        input_repair.correct_choice("alpha3", ["alpha1", "alpha2"], "status")
+    assert input_repair.correct_choice("DONE", ["pending", "done"], "status")[0] == "done"
+    chosen, repaired = input_repair.correct_choice("pendng", ["pending"], "status", fuzzy=True)
+    assert chosen == "pending" and repaired["step"] == "close_match"
