@@ -92,7 +92,7 @@ def test_the_shipped_profiles_keep_the_observed_shapes():
     assert loaded["grok"].screen.frame.indent == 4
     assert loaded["grok"].screen.unsafe_submit[0].match("▾ Queued 2")
     assert loaded["claude"].screen.idle[0].match(">")
-    assert len(loaded["pi"].screen.idle) == 4
+    assert len(loaded["pi"].screen.idle) == 2
 
 
 def test_a_kind_with_no_profile_uses_the_box_drawing_fallback():
@@ -243,3 +243,11 @@ def test_a_broken_profile_is_refused_with_its_name(tmp_path, raw):
     """Each defect names the profile."""
     with pytest.raises(ValueError, match="demo"):
         _load_one(tmp_path, raw)
+
+
+def test_pi_reads_its_status_line_as_chrome_and_a_typed_box_as_not_empty():
+    """Pi's status line, with or without token arrows, matches an idle shape; a typed box row matches none."""
+    shapes = profiles.load_profiles()["pi"].screen.idle
+    for name in ("pi_idle.txt", "pi_live_idle.txt", "pi_working.txt", "pi_retrying.txt"):
+        assert any(shapes[1].match(line) for line in (FIXTURES / name).read_text(encoding="utf-8").splitlines()), name
+    assert not any(shape.match(" draft in progress") for shape in shapes)

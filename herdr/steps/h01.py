@@ -25,10 +25,61 @@ def _profiles():
     return importlib.import_module("herdr_lib.profiles")
 
 
-def _pins(kind, path):
-    """A captured fixture pins `kind` when its name starts with that kind and it holds captured text."""
-    name = path.name
-    return path.stat().st_size > 0 and (name.startswith(f"{kind}_") or name.startswith(f"{kind}-"))
+ANSI = re.compile(r"\x1b\[[0-9;:]*m")
+# Which captures show which state, by file name. A capture in neither set shows some other state.
+EMPTY_CAPTURES = {
+    "agy": ("agy_idle.txt",),
+    "claude": ("claude_empty.ansi", "claude_live_empty.ansi"),
+    "codex": ("codex_57cols_idle.txt",),
+    "cursor": ("cursor_steady_57cols.txt",),
+    "grok": ("grok_idle.txt", "grok_named_idle.txt", "grok_launch_ready.txt", "grok_welcome.txt"),
+    "pi": ("pi_idle.txt", "pi_live_idle.txt"),
+}
+TYPED_CAPTURES = {
+    "claude": ("claude_typed.ansi", "claude_live_typed.ansi", "claude_typed_after_suggestion.ansi"),
+    "grok": ("grok_typed.txt", "grok_named_typed.txt", "grok_narrow_typed.txt"),
+    "pi": ("pi_live_typed.txt",),
+}
+UNSAFE_CAPTURES = {"grok": ("grok_queued.txt",)}
+
+
+def screen_lines(name):
+    """The lines of a capture, without styling."""
+    return ANSI.sub("", (FIXTURES / name).read_text(encoding="utf-8")).splitlines()
+
+
+def input_rows(profile, name):
+    """The rows a capture holds for the input: the lines in the last box, or the lines the prompt pattern matches."""
+    lines = screen_lines(name)
+    shape = profile.screen.frame
+    if shape is None:
+        return [line for line in lines if profile.screen.prompt.match(line)]
+    rules = [index for index, line in enumerate(lines) if shape.pattern.match(line)]
+    return lines[rules[-2] + 1:rules[-1]] if len(rules) >= 2 else []
+
+
+def reads_empty(profile, name):
+    """Whether the capture's input is exactly one row that an idle shape matches."""
+    rows = input_rows(profile, name)
+    return len(rows) == 1 and any(shape.match(rows[0]) for shape in profile.screen.idle)
+
+
+def reads_unsafe(profile, name):
+    """Whether any line of the capture matches an unsafe-submit shape."""
+    return any(shape.match(line) for line in screen_lines(name) for shape in profile.screen.unsafe_submit)
+
+
+def _pins(kind, profile, fixtures):
+    """The captures pin `kind` when empty ones read empty, typed ones do not, and unsafe shapes match only theirs."""
+    present = {path.name for path in fixtures}
+    empty, typed = EMPTY_CAPTURES.get(kind, ()), TYPED_CAPTURES.get(kind, ())
+    if not empty or not present.issuperset(empty + typed):
+        return False
+    unsafe = {name for name in present if name.startswith(f"{kind}_") and reads_unsafe(profile, name)}
+    return (
+        all(reads_empty(profile, name) for name in empty)
+        and not any(reads_empty(profile, name) for name in typed)
+        and unsafe == set(UNSAFE_CAPTURES.get(kind, ())))
 
 
 @given("the table of kind profiles", target_fixture="profiles")
@@ -46,9 +97,9 @@ def when_fixtures():
 
 @then("each profile has a fixture captured from the real agent")
 def then_each_profile_is_pinned(profiles, fixtures):
-    """Every kind in the table has at least one non-empty capture."""
+    """Each kind's empty captures read empty, its typed ones do not, and its unsafe state shows only where captured."""
     assert profiles
-    missing = [kind for kind in profiles if not any(_pins(kind, path) for path in fixtures)]
+    missing = [kind for kind, profile in profiles.items() if not _pins(kind, profile, fixtures)]
     assert not missing
 
 
