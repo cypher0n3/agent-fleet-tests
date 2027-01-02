@@ -682,3 +682,16 @@ Feature: Budget
     When the pool status is read
     Then the pool shows status stale with reason watch_not_running
     And the report gives the pool's last_run
+
+  @R-BUD-026
+  Scenario: A distinct audience note is printed once across ticks
+    Given a watch whose audience gives the note "workspace label gone is not in the herdr workspace list"
+    When the watch runs on two ticks
+    Then the note is reported on the first tick
+    And the note is not reported on the second tick
+
+  @R-BUD-026
+  Scenario: A note that comes back after a tick without it is reported again
+    Given a watch whose audience note appears, disappears, and appears again on three ticks
+    When the watch runs on the three ticks
+    Then the note is reported on the first and third ticks only

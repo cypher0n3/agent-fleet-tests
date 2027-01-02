@@ -493,3 +493,29 @@ Feature: Safe send queue, header, saved messages, and outcomes
     Given an empty target
     When I send "hello" to the target with the json switch
     Then the output is the same one JSON line as without the switch
+
+  @R-SEND-024
+  Scenario: A slash command is sent on its own
+    Given an empty target
+    When I send the one slash command "/model fast" to the target with no header
+    Then the pane receives exactly "/model fast"
+
+  @R-SEND-024
+  Scenario: Two slash commands are two separate sends
+    Given an empty target
+    When I send "/model fast" with no header and then send "/effort high" with no header
+    Then the pane receives two separate sends, "/model fast" and then "/effort high"
+    And neither send carries the other command
+
+  @R-SEND-025
+  Scenario: A name is found among the seats of every listed workspace
+    Given a fleet listing the workspaces "alpha" and "beta" and a seat "scribe" in "beta"
+    When I send "hello" to "scribe"
+    Then the message goes to the seat in "beta"
+
+  @R-SEND-027
+  Scenario: A bare lane name is refused before any herdr call
+    Given a lane "+crew" with peers and a fake herdr that records its calls
+    When I send "hello" to "crew"
+    Then the send is refused as a lane address
+    And the fake herdr received no call
