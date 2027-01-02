@@ -1,0 +1,153 @@
+Feature: Pi plugin
+  The pi plugin runs kickoff for an agent and links the suite's skills when none is installed.
+
+  @R-PI-001
+  Scenario: The package names the plugin as its only extension
+    Given the repository's package file
+    When pi reads the package
+    Then the package names the pi plugin as its only extension
+    And the package lists no skills
+    And the package has no runtime dependencies
+
+  @R-PI-002 @R-PI-010
+  Scenario Outline: Kickoff runs in an agent's folder at session start
+    Given a session whose folder is <folder>
+    When the session starts
+    Then kickoff runs once in that folder
+    And the agent receives its output as one saved message before the run starts
+
+    Examples:
+      | folder                        |
+      | agents/builder1               |
+      | agents/+builders/builder1     |
+      | agents/builder1/docs          |
+
+  @R-PI-009 @R-PI-010
+  Scenario: Kickoff runs once after a compaction
+    Given a session in an agent's folder
+    When the session compacts
+    Then kickoff runs once
+    And the agent receives its output at the end of the turn in which the compaction was seen
+
+  @R-PI-010
+  Scenario: Kickoff that exits 1 still gives the agent its output
+    Given a session in an agent's folder
+    And kickoff exits 1 with output
+    When the session starts
+    Then the agent receives that output
+    And the user is not warned
+
+  @R-PI-010
+  Scenario: Output over the limit is cut and the cut is marked
+    Given a session in an agent's folder
+    And kickoff prints more than 40000 characters
+    When the session starts
+    Then the agent receives the first 40000 characters
+    And the text marks the cut
+
+  @R-PI-003
+  Scenario Outline: Kickoff does not run outside an agent's folder
+    Given a session whose folder is <folder>
+    And the "agents" folder <data>
+    When the session starts
+    Then kickoff does not run
+    And the agent receives no kickoff message
+
+    Examples:
+      | folder                  | data                   |
+      | repos/app               | holds a "_data" folder |
+      | agents                  | holds a "_data" folder |
+      | agents/+builders        | holds a "_data" folder |
+      | other/builder1          | holds a "_data" folder |
+      | agents/builder1         | holds no "_data" folder |
+      | agents/+builders/peer1  | holds no "_data" folder |
+
+  @R-PI-004 @R-PI-011
+  Scenario: A failing kickoff is shown with its exit code, output, and command
+    Given a session in an agent's folder
+    And kickoff exits 2 with output "boom"
+    When the session starts
+    Then the agent receives the exit code 2, the output "boom", and the command
+    And the user is warned
+
+  @R-PI-004 @R-PI-011
+  Scenario: A kickoff that takes longer than 120 seconds is a failure
+    Given a session in an agent's folder
+    And kickoff runs longer than 120 seconds
+    When the session starts
+    Then the run is stopped
+    And the agent receives the output so far and the command
+    And the user is warned
+
+  @R-PI-005 @R-PI-012
+  Scenario: No suite skill installed links the package's copies
+    Given a skills folder holding none of the six suite skills
+    And the package holds its own kickoff script
+    When the plugin starts
+    Then the six skills are linked into the skills folder
+    And the user is told
+
+  @R-PI-005
+  Scenario: A package without its kickoff script links nothing
+    Given a skills folder holding none of the six suite skills
+    And the package does not hold its own kickoff script
+    When the plugin starts
+    Then nothing is linked
+
+  @R-PI-006
+  Scenario: An installed suite skill is left as it is
+    Given a skills folder holding one suite skill
+    When the plugin starts
+    Then that skill is unchanged
+    And no other skill is linked beside it
+
+  @R-PI-007
+  Scenario: The missing skills are named when only some are installed
+    Given a skills folder holding all suite skills but herdr and work-log
+    When the plugin starts
+    Then the user is told that herdr and work-log are missing
+
+  @R-PI-008
+  Scenario Outline: A skills folder that another installer keeps is left alone
+    Given a skills folder where <marker> exists
+    And none of the six suite skills is installed
+    When the plugin starts
+    Then nothing in the skills folder changes
+
+    Examples:
+      | marker                |
+      | ~/.agents/.git        |
+      | ~/.agents/skills/_lib |
+
+  @R-PI-008 @R-PI-007
+  Scenario: A kept skills folder with some skills installed links nothing and names the missing ones
+    Given a skills folder where "~/.agents/.git" exists
+    And the skills folder holds all suite skills but herdr
+    When the plugin starts
+    Then nothing in the skills folder changes
+    And the user is told that herdr is missing
+
+  @R-PI-006
+  Scenario: A dangling link counts as an installed skill
+    Given a skills folder holding none of the six suite skills but a dangling link named "herdr"
+    When the plugin starts
+    Then the dangling link is unchanged
+    And no skill is linked
+    And the user is told which skills are missing
+
+  @R-PI-005
+  Scenario: An absent skills folder is created
+    Given no skills folder exists
+    And the package holds its own kickoff script
+    When the plugin starts
+    Then the skills folder is created
+    And the six skills are linked into it
+
+  @R-PI-005
+  Scenario: A link that fails partway is rolled back
+    Given a skills folder holding none of the six suite skills
+    And the link of "herdr" fails after the links before it were made
+    When the plugin starts
+    Then the links made in that run are removed
+    And no other entry in the skills folder changes
+    And the user is told that the link of "herdr" failed
