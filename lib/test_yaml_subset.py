@@ -508,6 +508,11 @@ def test_removing_a_key_drops_its_comments_and_a_new_key_is_fresh():
     assert yaml.dump(fresh).splitlines()[-1] == "a: 1"
     cleared = yaml.load("a: 1   # one\nb: 'x'\n")
     assert cleared.pop("missing", None) is None
+    with pytest.raises(KeyError):
+        cleared.pop("missing")
+    assert cleared.pop("b") == "x"
+    assert "b" not in cleared.entries
+    cleared["b"] = "x"
     cleared.clear()
     cleared["a"] = 1
     assert yaml.dump(cleared) == "a: 1\n"

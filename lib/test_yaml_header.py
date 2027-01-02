@@ -3,6 +3,7 @@
 Spec: docs/specs/agent-fleet-lib.md, Tool Header.
 """
 
+import pytest
 from pytest_bdd import scenario
 
 from agent_fleet_lib import yaml_header
@@ -80,3 +81,9 @@ def test_a_comment_after_content_does_not_count_and_empty_text_is_the_line():
     assert yaml_header.stamp("\ufeffa: 1\n", TOOL) == f"{LINE}\na: 1\n"
     assert yaml_header.stamp("---\n# note\na: 1\n", TOOL) == f"{LINE}\n---\n# note\na: 1\n"
     assert yaml_header.stamp("\na: 1\n", TOOL).startswith(f"{LINE}\n")
+
+
+def test_dump_file_refuses_a_folder_with_a_yaml_error(tmp_path):
+    """R-LIB-054: a folder is not a file, so the write stops with YamlLiteError, not an OS error."""
+    with pytest.raises(yaml.YamlLiteError):
+        yaml.dump_file({}, tmp_path, TOOL)
