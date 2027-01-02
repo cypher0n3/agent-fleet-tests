@@ -387,7 +387,7 @@ def test_update_of_an_old_file_does_not_write(tmp_path):
         document["note"] = "x"
 
     with pytest.raises(errors.FleetError) as caught:
-        envelope.update(path, DECISION, _change)
+        envelope.update(path, DECISION, _change, TOOL)
     assert caught.value.code == "old_format"
     assert path.read_bytes() == before
     assert [item.name for item in tmp_path.iterdir()] == ["old.yaml"]
@@ -617,3 +617,38 @@ def test_an_update_that_sets_a_field_to_none_removes_it_at_any_depth(tmp_path):
     assert "fleet" not in updated and "min_free_gb" not in updated["host_load"]
     text = path.read_text(encoding="utf-8")
     assert "\nfleet:" not in text and "min_free_gb" not in text and "heavy_run_lock: true" in text
+
+
+def _set_subject(document):
+    """Set the optional subject field."""
+    document["subject"] = "Review"
+
+
+def test_an_update_with_the_wrong_tool_for_its_kind_is_refused_and_changes_nothing(tmp_path):
+    """R-LIB-010, R-LIB-054: a YAML kind without a tool and a message with one are ValueErrors, file bytes unchanged."""
+    config = _write(tmp_path / "config.yaml", f"{HEADER}\nschema: 1\nkind: {CONFIG}\nfleet: one\n")
+    message = _write(tmp_path / "message.md", f"---\n{_message()}---\n{BODY}")
+    before = (config.read_bytes(), message.read_bytes())
+    with pytest.raises(ValueError):
+        envelope.update(config, CONFIG, lambda document: document.update(fleet="two"))
+    with pytest.raises(ValueError):
+        envelope.update(message, MESSAGE, _set_subject, TOOL)
+    assert (config.read_bytes(), message.read_bytes()) == before
+
+
+def test_a_yaml_update_drops_a_bom_and_keeps_crlf(tmp_path):
+    """R-LIB-010: the BOM is repaired away on a YAML kind, and the file's CRLF line ends stay."""
+    raw = f"\ufeff{HEADER}\r\nschema: 1\r\nkind: {CONFIG}\r\nfleet: one\r\n"
+    path = tmp_path / "config.yaml"
+    path.write_bytes(raw.encode("utf-8"))
+    envelope.update(path, CONFIG, lambda document: document.update(fleet="two"), TOOL)
+    assert path.read_bytes() == raw.removeprefix("\ufeff").replace("one", "two").encode("utf-8")
+
+
+def test_an_update_of_a_bare_crlf_message_writes_crlf_markers(tmp_path):
+    """R-LIB-010: markers take the line end of the YAML they wrap, so a CRLF file stays CRLF throughout."""
+    bare = _message().replace("\n", "\r\n")
+    path = tmp_path / "message.md"
+    path.write_bytes(bare.encode("utf-8"))
+    envelope.update(path, MESSAGE, _set_subject)
+    assert path.read_bytes() == f"---\r\n{bare}subject: Review\r\n---\r\n".encode("utf-8")
