@@ -7,10 +7,10 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     steps:
-      # The tests run against agent-fleet's main branch, with this repository checked out as its tests/ folder.
+      # The tests run against fleet-kit's main branch, with this repository checked out as its tests/ folder.
       - uses: actions/checkout@v7
         with:
-          repository: cypher0n3/agent-fleet
+          repository: cypher0n3/fleet-kit
           path: agent-fleet
       - uses: actions/checkout@v7
         with:
