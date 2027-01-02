@@ -1,0 +1,52 @@
+ · [info] /scrollback dump: write transcript to terminal scrollback; also written on exit.
+
+ Say hello
+
+ This is a demo answer. It arrives in small pieces so a screen can be taken while it works.
+
+ SLOW answer
+
+ Working on it, step 1 of 40. Working on it, step 2 of 40. Working on it, step 3 of 40. Working on it, step 4 of 40. [⠦ Working...]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Adjustment queued #1 r1: Then run the tests
+Pending send (FIFO)  [adjustment queued]
+  [adj] Then run the tests
+↑ / ↓ — select · e — edit · Enter — steer
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+↑↓ scroll · Ctrl+↑↓ history · Alt+Enter ⏎ · Enter steer · Ctrl+Enter queue · /command · $skill · @file · ! shell · !! attach · Ctrl+T thinking · Ctrl+O tool output
+ · Ctrl+C
+⠦ | session: 1e5d98b0 | project: project       | persona: default       | manual | ctx: 28% | [STRM]
+  | model: default demo-model@demo | title: Demo thread

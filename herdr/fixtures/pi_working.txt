@@ -1,0 +1,15 @@
+ Package updates are available. Run pi update --extensions
+ Packages:
+ - @narumitw/pi-plan-mode
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+ Without using any tools, write a 300-word story about a lighthouse keeper.
+
+
+── ⠇ Working ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/tmp/example/work
+31.0%/33k (auto)                                                                 (local) example-model • medium
+ctx 31%
